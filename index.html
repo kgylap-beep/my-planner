@@ -6,7 +6,7 @@
   <title>올블랙 비서 - 캘린더 & 가계부</title>
   <!-- PWA 앱 설정 (manifest 연결) -->
   <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#060b18" />
+  <meta name="theme-color" content="#09090b" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="올블랙 비서" />
@@ -25,12 +25,12 @@
             sans: ['Pretendard', 'Inter', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'sans-serif'],
           },
           colors: {
-            amoled: '#060b18',
-            surface: '#0e172c',
-            elevated: '#182544',
-            borderline: '#243456',
-            income: '#60a5fa',
-            expense: '#f87171',
+            amoled: '#09090b',
+            surface: '#111114',
+            elevated: '#18181c',
+            borderline: '#27272e',
+            income: '#38bdf8',
+            expense: '#fb7185',
           }
         }
       }
@@ -38,7 +38,7 @@
   </script>
   <style>
     *{-webkit-tap-highlight-color:transparent;box-sizing:border-box}
-    html,body{background:#060b18;color:#f8fafc;margin:0;padding:0;font-family:'Pretendard','Inter',sans-serif;height:100%}
+    html,body{background:#09090b;color:#f4f4f5;margin:0;padding:0;font-family:'Pretendard','Inter',sans-serif;height:100%;overflow-x:hidden;overscroll-behavior-x:none}
     .no-scrollbar::-webkit-scrollbar{display:none}
     .no-scrollbar{-ms-overflow-style:none;scrollbar-width:none}
     @keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
@@ -54,13 +54,13 @@
     input[type="color"]::-webkit-color-swatch-wrapper{padding:0}
     input[type="color"]::-webkit-color-swatch{border:2px solid #fff;border-radius:9999px}
     .line-clamp-2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.25;max-height:2.5em}
-    .cal-cell-selected{background:rgba(59,130,246,.22)!important;box-shadow:inset 0 0 0 1px rgba(59,130,246,.6)}
+    .cal-cell-selected{background:rgba(56,189,248,.16)!important;box-shadow:inset 0 0 0 1px rgba(56,189,248,.55)}
   </style>
 </head>
 <body class="bg-amoled text-white flex justify-center items-start min-h-screen">
 
   <!-- 모바일 앱 컨테이너 (최대 430px 중앙 정렬) -->
-  <div id="app" class="relative w-full max-w-[430px] mx-auto min-h-screen bg-amoled flex flex-col sm:border-x sm:border-borderline pb-20">
+  <div id="app" class="relative w-full max-w-[430px] mx-auto min-h-screen bg-amoled flex flex-col sm:border-x sm:border-borderline pb-20 overflow-x-hidden">
 
     <!-- 상단 헤더 -->
     <header id="mainHeader" class="px-4 pt-5 pb-3 bg-amoled border-b border-borderline sticky top-0 z-20">
@@ -121,7 +121,7 @@
     <main class="flex-1">
 
       <!-- 탭 1: 월간 캘린더 -->
-      <section id="calendarView" class="flex flex-col">
+      <section id="calendarView" class="flex flex-col overflow-x-hidden">
         <div class="grid grid-cols-7 text-center text-[11px] font-medium py-2 border-b border-borderline bg-amoled">
           <div class="text-red-400">일</div>
           <div class="text-zinc-400">월</div>
@@ -316,7 +316,7 @@
   </div>
 
   <script>
-    const STORAGE_KEY='allblack_planner_data_v1',TODAY=new Date(),DAY_LABELS=['일','월','화','수','목','금','토'],PRESET_COLORS=['#3b82f6','#8b5cf6','#10b981','#f59e0b','#ef4444','#ec4899','#06b6d4'],PAYMENT_METHODS=['신용카드','체크카드','현금','계좌이체','간편결제'],CHART_COLORS=['#3b7cf6','#9b74f5','#68c9c2','#f7c85c','#f27884','#b0b8c1','#60a5fa','#a78bfa','#34d399','#fbbf24'];
+    const STORAGE_KEY='allblack_planner_data_v1',TODAY=new Date(),DAY_LABELS=['일','월','화','수','목','금','토'],PRESET_COLORS=['#38bdf8','#818cf8','#34d399','#fbbf24','#fb7185','#e879f9','#2dd4bf'],PAYMENT_METHODS=['신용카드','체크카드','현금','계좌이체','간편결제'],CHART_COLORS=['#38bdf8','#818cf8','#34d399','#fbbf24','#fb7185','#a1a1aa','#60a5fa','#c084fc','#2dd4bf','#f472b6'];
     let donutChartInstance=null;
     const formatDate=dt=>`${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
     const SUMMARY_STYLE_KEY='allblack_planner_summary_style_v1';
@@ -2194,7 +2194,7 @@
         donutChartInstance = new Chart(ctx, {
           type: 'doughnut',
           plugins: [donutCenterTextPlugin],
-          data: { labels: ['데이터 없음'], datasets: [{ data: [1], backgroundColor: ['#182544'], borderWidth: 0 }] },
+          data: { labels: ['데이터 없음'], datasets: [{ data: [1], backgroundColor: ['#18181c'], borderWidth: 0 }] },
           options: {
             responsive: true,
             maintainAspectRatio: false,
@@ -2234,11 +2234,11 @@
             legend: { display: false },
             donutCenterText: { subText: subLabel, mainText: topCategoryName },
             tooltip: {
-              backgroundColor: '#0e172c',
-              borderColor: '#243456',
+              backgroundColor: '#111114',
+              borderColor: '#27272e',
               borderWidth: 1,
-              titleColor: '#fff',
-              bodyColor: '#e4e4e7',
+              titleColor: '#f4f4f5',
+              bodyColor: '#d4d4d8',
               callbacks: {
                 label: (context) => {
                   const val = context.raw || 0;
