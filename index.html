@@ -1379,15 +1379,131 @@
       };
     }
 
+    // 도넛 차트 중앙 텍스트 표시 플러그인
+    const donutCenterTextPlugin = {
+      id: 'donutCenterText',
+      afterDraw(chart, args, opts) {
+        const { ctx, chartArea } = chart;
+        if (!chartArea) return;
+        const cx = (chartArea.left + chartArea.right) / 2;
+        const cy = (chartArea.top + chartArea.bottom) / 2;
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        if (opts && opts.subText) {
+          ctx.fillStyle = '#a1a1aa';
+          ctx.font = '500 11px Pretendard, sans-serif';
+          ctx.fillText(opts.subText, cx, cy - 10);
+        }
+        if (opts && opts.mainText) {
+          ctx.fillStyle = '#f4f4f5';
+          ctx.font = '700 15px Pretendard, sans-serif';
+          ctx.fillText(opts.mainText, cx, cy + 10);
+        }
+        ctx.restore();
+      }
+    };
+
+    // 통계 탭 기간 상세 선택기 렌더링 (월간 / 연간 / 사용자 지정)
+    function renderPeriodSelector() {
+      const box = document.getElementById('periodSelectorBox');
+      if (!box) return;
+      if (state.statsPeriod === 'month') {
+        box.innerHTML = `
+          <div class="flex items-center justify-between">
+            <button type="button" id="statsPrevMonthBtn" class="p-2 rounded-full bg-elevated border border-borderline text-zinc-300 hover:text-white active:scale-95 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+            </button>
+            <span class="text-sm font-bold text-white">${state.statsYear}년 ${state.statsMonth + 1}월</span>
+            <button type="button" id="statsNextMonthBtn" class="p-2 rounded-full bg-elevated border border-borderline text-zinc-300 hover:text-white active:scale-95 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+            </button>
+          </div>
+        `;
+        document.getElementById('statsPrevMonthBtn').addEventListener('click', () => {
+          state.statsMonth--;
+          if (state.statsMonth < 0) { state.statsMonth = 11; state.statsYear--; }
+          renderStatsView();
+        });
+        document.getElementById('statsNextMonthBtn').addEventListener('click', () => {
+          state.statsMonth++;
+          if (state.statsMonth > 11) { state.statsMonth = 0; state.statsYear++; }
+          renderStatsView();
+        });
+      } else if (state.statsPeriod === 'year') {
+        box.innerHTML = `
+          <div class="flex items-center justify-between">
+            <button type="button" id="statsPrevYearBtn" class="p-2 rounded-full bg-elevated border border-borderline text-zinc-300 hover:text-white active:scale-95 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+            </button>
+            <span class="text-sm font-bold text-white">${state.statsYear}년</span>
+            <button type="button" id="statsNextYearBtn" class="p-2 rounded-full bg-elevated border border-borderline text-zinc-300 hover:text-white active:scale-95 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+            </button>
+          </div>
+        `;
+        document.getElementById('statsPrevYearBtn').addEventListener('click', () => {
+          state.statsYear--;
+          renderStatsView();
+        });
+        document.getElementById('statsNextYearBtn').addEventListener('click', () => {
+          state.statsYear++;
+          renderStatsView();
+        });
+      } else {
+        box.innerHTML = `
+          <div class="flex items-center gap-2">
+            <input id="statsCustomStart" type="date" value="${state.statsStartDate}" class="flex-1 bg-surface border border-borderline rounded-xl px-2.5 py-2 text-xs text-white" />
+            <span class="text-zinc-500 text-xs">~</span>
+            <input id="statsCustomEnd" type="date" value="${state.statsEndDate}" class="flex-1 bg-surface border border-borderline rounded-xl px-2.5 py-2 text-xs text-white" />
+          </div>
+        `;
+        document.getElementById('statsCustomStart').addEventListener('change', (e) => {
+          state.statsStartDate = e.target.value;
+          renderStatsView();
+        });
+        document.getElementById('statsCustomEnd').addEventListener('change', (e) => {
+          state.statsEndDate = e.target.value;
+          renderStatsView();
+        });
+      }
+    }
+
+    // 분류 관리 탭 렌더링 (오류 방지용 복구)
+    function renderCategoryManager(mount) {
+      if (!mount) return;
+      const type = state.catManageType || 'expense';
+      const list = state.data.categories[type] || [];
+      mount.innerHTML = `
+        <div class="grid grid-cols-2 gap-1.5 bg-surface p-1 rounded-2xl border border-borderline mb-3">
+          <button type="button" id="cmTypeExp" class="py-2 rounded-xl text-xs font-semibold transition ${type === 'expense' ? 'bg-elevated text-expense border border-borderline' : 'text-zinc-400'}">지출 분류</button>
+          <button type="button" id="cmTypeInc" class="py-2 rounded-xl text-xs font-semibold transition ${type === 'income' ? 'bg-elevated text-income border border-borderline' : 'text-zinc-400'}">수입 분류</button>
+        </div>
+        <div class="space-y-2">
+          ${list.map(c => `
+            <div class="bg-surface border border-borderline rounded-2xl p-3">
+              <div class="text-sm font-bold text-white">${escapeHtml(c.name)}</div>
+              <div class="flex flex-wrap gap-1.5 mt-2">
+                ${(c.subs || []).map(s => `<span class="text-[11px] px-2 py-0.5 rounded-lg bg-elevated border border-borderline text-zinc-300">${escapeHtml(s)}</span>`).join('')}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+      document.getElementById('cmTypeExp').addEventListener('click', () => { state.catManageType = 'expense'; renderCategoryManager(mount); });
+      document.getElementById('cmTypeInc').addEventListener('click', () => { state.catManageType = 'income'; renderCategoryManager(mount); });
+    }
+
+    // 목표 달성 통계 렌더링 (누락되었던 함수 선언부 복구)
     function renderGoalStats(start, end) {
       const pctEl = document.getElementById('goalStatsOverallPct');
       const barEl = document.getElementById('goalStatsOverallBar');
       const descEl = document.getElementById('goalStatsOverallDesc');
       const listEl = document.getElementById('goalStatsList');
-      if (!pctEl || !listEl) return;
+      if (!pctEl || !barEl || !descEl || !listEl) return;
 
       const goals = state.data.goals || [];
-      if (goals.length === 0 || !start || !end || start > end) {
+      if (goals.length === 0) {
         pctEl.textContent = '0%';
         barEl.style.width = '0%';
         descEl.textContent = '등록된 목표가 없습니다.';
@@ -1677,6 +1793,366 @@
       refreshVisible();
       if (source === 'sheet') openDateSheet(state.selectedDateStr);
       showToast('가계부 내역이 삭제되었습니다.');
+    };
+
+    window.deleteGoal = function(id) {
+      state.data.goals = (state.data.goals || []).filter(g => g.id !== id);
+      Object.keys(state.data.goalChecks || {}).forEach(ds => {
+        state.data.goalChecks[ds] = state.data.goalChecks[ds].filter(gid => gid !== id);
+      });
+      saveData();
+      renderGoalsTab();
+      refreshVisible();
+      showToast('목표가 삭제되었습니다.');
+    };
+
+    function animateCalendarGrid(direction) {
+      const grid = document.getElementById('calendarGrid');
+      if (!grid) return;
+      grid.classList.remove('cal-slide-next', 'cal-slide-prev');
+      void grid.offsetWidth;
+      grid.classList.add(direction === 'next' ? 'cal-slide-next' : 'cal-slide-prev');
+    }
+
+    window.openDateSheet = function(dateStr) {
+      state.selectedDateStr = dateStr;
+      const dayEvents = getEventsForDate(dateStr);
+      const dayBudgets = state.data.budgets.filter(b => b.date === dateStr);
+      const scheduledGoals = getGoalsForDate(dateStr);
+      const checkedIds = (state.data.goalChecks && state.data.goalChecks[dateStr]) || [];
+      const diary = (state.data.diaries && state.data.diaries[dateStr]) || null;
+
+      let inc = 0, exp = 0;
+      dayBudgets.forEach(b => {
+        if (b.type === 'income') inc += b.amount;
+        if (b.type === 'expense') exp += b.amount;
+      });
+
+      const goalsHtml = scheduledGoals.length === 0
+        ? `<div class="text-xs text-zinc-500 py-2">예정된 목표가 없습니다.</div>`
+        : scheduledGoals.map(g => {
+            const done = checkedIds.includes(g.id);
+            return `
+              <button type="button" onclick="toggleGoalCheck('${dateStr}', '${g.id}')" class="w-full flex items-center justify-between p-2.5 rounded-xl border transition ${done ? 'bg-emerald-500/10 border-emerald-500/40' : 'bg-elevated border-borderline hover:border-slate-500'}">
+                <span class="flex items-center gap-2 min-w-0">
+                  <span class="w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${done ? 'bg-emerald-400 border-emerald-400 text-black' : 'border-zinc-500'}">
+                    ${done ? '<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>' : ''}
+                  </span>
+                  <span class="text-xs font-medium truncate ${done ? 'text-emerald-300 line-through' : 'text-white'}">${escapeHtml(g.title)}</span>
+                </span>
+                <span class="text-[10px] text-zinc-400 shrink-0">${escapeHtml(g.mainCat)}</span>
+              </button>`;
+          }).join('');
+
+      sheetContent.innerHTML = `
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-lg font-bold text-white">${getKoreanDateLabel(dateStr)}</h2>
+            <div class="flex items-center gap-2 text-[11px] mt-0.5 tabular-nums">
+              <span class="text-income">수입 +${formatWon(inc)}</span>
+              <span class="text-expense">지출 -${formatWon(exp)}</span>
+            </div>
+          </div>
+          <button onclick="closeSheet()" class="p-1.5 rounded-full bg-elevated text-zinc-400 hover:text-white">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-1.5 mb-4">
+          <button type="button" onclick="openEventForm('${dateStr}')" class="py-2 rounded-xl bg-white text-black text-xs font-bold hover:bg-zinc-200 active:scale-95 transition">+ 일정</button>
+          <button type="button" onclick="openBudgetForm('${dateStr}')" class="py-2 rounded-xl bg-elevated border border-borderline text-white text-xs font-bold hover:border-slate-500 active:scale-95 transition">+ 가계부</button>
+          <button type="button" onclick="openDiaryForm('${dateStr}')" class="py-2 rounded-xl bg-amber-400/20 border border-amber-400/40 text-amber-300 text-xs font-bold hover:bg-amber-400/30 active:scale-95 transition">${diary && diary.content ? '일기 수정' : '+ 일기'}</button>
+        </div>
+
+        <div class="space-y-4">
+          <div>
+            <div class="text-xs font-bold text-zinc-400 mb-2">일정 (${dayEvents.length})</div>
+            <div class="space-y-2">${dayEvents.length ? dayEvents.map(ev => renderEventCard(ev, 'sheet')).join('') : '<div class="text-xs text-zinc-500 py-2">등록된 일정이 없습니다.</div>'}</div>
+          </div>
+
+          <div>
+            <div class="text-xs font-bold text-zinc-400 mb-2">가계부 (${dayBudgets.length})</div>
+            <div class="space-y-2">${dayBudgets.length ? dayBudgets.map(b => renderBudgetCard(b, 'sheet')).join('') : '<div class="text-xs text-zinc-500 py-2">등록된 가계부 내역이 없습니다.</div>'}</div>
+          </div>
+
+          <div>
+            <div class="text-xs font-bold text-zinc-400 mb-2">오늘의 목표 (${checkedIds.filter(id => scheduledGoals.some(g => g.id === id)).length}/${scheduledGoals.length})</div>
+            <div class="space-y-1.5">${goalsHtml}</div>
+          </div>
+
+          ${diary && diary.content ? `
+            <div>
+              <div class="text-xs font-bold text-amber-400 mb-2">일기</div>
+              <button type="button" onclick="openDiaryForm('${dateStr}')" class="w-full text-left bg-elevated border border-amber-400/30 rounded-2xl p-3 text-xs text-zinc-200 whitespace-pre-wrap leading-relaxed">${escapeHtml(diary.content)}</button>
+            </div>
+          ` : ''}
+        </div>
+      `;
+      showSheet();
+    };
+
+    window.openEventForm = function(dateStr, eventId = null, endDateStr = null) {
+      const existing = eventId ? state.data.events.find(e => e.id === eventId) : null;
+      const startDate = existing ? existing.date : dateStr;
+      const endDate = existing ? (existing.endDate || existing.date) : (endDateStr || dateStr);
+      const selectedColor = existing ? existing.color : PRESET_COLORS[0];
+      const isDragAdd = !existing && Boolean(endDateStr && endDateStr !== dateStr);
+
+      sheetContent.innerHTML = `
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-base font-bold text-white">${existing ? '일정 수정' : '일정 추가'}</h2>
+          <button type="button" onclick="${isDragAdd ? 'closeSheet()' : `openDateSheet('${startDate}')`}" class="text-xs text-zinc-400 hover:text-white">취소</button>
+        </div>
+        <form id="eventForm" class="space-y-3">
+          <input id="evTitle" type="text" required placeholder="일정 제목" value="${escapeHtml(existing ? existing.title : '')}" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-white" />
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-[11px] text-zinc-400 block mb-1">시작일</label>
+              <input id="evStartDate" type="date" value="${startDate}" class="w-full bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white" />
+            </div>
+            <div>
+              <label class="text-[11px] text-zinc-400 block mb-1">종료일</label>
+              <input id="evEndDate" type="date" value="${endDate}" class="w-full bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white" />
+            </div>
+          </div>
+          <label class="flex items-center gap-2 text-xs text-zinc-300">
+            <input id="evAllDay" type="checkbox" ${!existing || existing.allDay ? 'checked' : ''} class="rounded" /> 종일
+          </label>
+          <div id="evTimeRow" class="grid grid-cols-2 gap-2 ${!existing || existing.allDay ? 'hidden' : ''}">
+            <input id="evStartTime" type="time" value="${existing ? existing.startTime || '09:00' : '09:00'}" class="w-full bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white" />
+            <input id="evEndTime" type="time" value="${existing ? existing.endTime || '10:00' : '10:00'}" class="w-full bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white" />
+          </div>
+          <div>
+            <label class="text-[11px] text-zinc-400 block mb-1.5">색상</label>
+            <div class="flex items-center gap-2">
+              ${PRESET_COLORS.map(c => `<button type="button" data-evcolor="${c}" class="w-7 h-7 rounded-full border-2 ${c === selectedColor ? 'border-white scale-110' : 'border-transparent'} transition" style="background:${c}"></button>`).join('')}
+              <input id="evColorInput" type="hidden" value="${selectedColor}" />
+            </div>
+          </div>
+          <textarea id="evMemo" rows="2" placeholder="메모 (선택)" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white">${escapeHtml(existing ? existing.memo || '' : '')}</textarea>
+          <button type="submit" class="w-full py-3 rounded-xl bg-white text-black text-sm font-bold hover:bg-zinc-200 transition">저장</button>
+        </form>
+      `;
+      showSheet();
+
+      const allDayChk = document.getElementById('evAllDay');
+      const timeRow = document.getElementById('evTimeRow');
+      allDayChk.addEventListener('change', () => timeRow.classList.toggle('hidden', allDayChk.checked));
+
+      const colorInput = document.getElementById('evColorInput');
+      sheetContent.querySelectorAll('[data-evcolor]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          colorInput.value = btn.dataset.evcolor;
+          sheetContent.querySelectorAll('[data-evcolor]').forEach(b => b.classList.remove('border-white', 'scale-110'));
+          btn.classList.add('border-white', 'scale-110');
+        });
+      });
+
+      document.getElementById('eventForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const sDate = document.getElementById('evStartDate').value || startDate;
+        let eDate = document.getElementById('evEndDate').value || sDate;
+        if (eDate < sDate) eDate = sDate;
+        const payload = {
+          id: existing ? existing.id : 'e_' + Date.now(),
+          date: sDate,
+          endDate: eDate !== sDate ? eDate : undefined,
+          title: document.getElementById('evTitle').value.trim(),
+          allDay: allDayChk.checked,
+          startTime: allDayChk.checked ? '' : document.getElementById('evStartTime').value,
+          endTime: allDayChk.checked ? '' : document.getElementById('evEndTime').value,
+          color: colorInput.value,
+          memo: document.getElementById('evMemo').value.trim()
+        };
+        if (existing) {
+          const idx = state.data.events.findIndex(x => x.id === existing.id);
+          if (idx > -1) state.data.events[idx] = payload;
+        } else {
+          state.data.events.push(payload);
+        }
+        saveData();
+        refreshVisible();
+        openDateSheet(sDate);
+        showToast(existing ? '일정이 수정되었습니다.' : '일정이 추가되었습니다.');
+      });
+    };
+
+    window.openBudgetForm = function(dateStr, budgetId = null) {
+      const existing = budgetId ? state.data.budgets.find(b => b.id === budgetId) : null;
+      let type = existing ? existing.type : 'expense';
+      const cats = state.data.categories[type] || [];
+      const curMain = existing ? existing.mainCat : (cats[0] ? cats[0].name : '');
+
+      sheetContent.innerHTML = `
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-base font-bold text-white">${existing ? '가계부 수정' : '가계부 추가'}</h2>
+          <button onclick="openDateSheet('${dateStr}')" class="text-xs text-zinc-400 hover:text-white">취소</button>
+        </div>
+        <form id="budgetForm" class="space-y-3">
+          <div class="grid grid-cols-2 gap-1.5 bg-amoled p-1 rounded-xl border border-borderline">
+            <button type="button" id="budTypeExp" class="py-2 rounded-lg text-xs font-bold transition ${type === 'expense' ? 'bg-elevated text-expense' : 'text-zinc-400'}">지출</button>
+            <button type="button" id="budTypeInc" class="py-2 rounded-lg text-xs font-bold transition ${type === 'income' ? 'bg-elevated text-income' : 'text-zinc-400'}">수입</button>
+          </div>
+          <input id="budAmount" type="number" required min="0" placeholder="금액 (원)" value="${existing ? existing.amount : ''}" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-white" />
+          <div class="grid grid-cols-2 gap-2">
+            <select id="budMainCat" class="bg-amoled border border-borderline rounded-xl px-3 py-2.5 text-xs text-white"></select>
+            <select id="budPayment" class="bg-amoled border border-borderline rounded-xl px-3 py-2.5 text-xs text-white">
+              ${PAYMENT_METHODS.map(p => `<option value="${p}" ${existing && existing.payment === p ? 'selected' : ''}>${p}</option>`).join('')}
+            </select>
+          </div>
+          <input id="budDate" type="date" value="${existing ? existing.date : dateStr}" class="w-full bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white" />
+          <input id="budMemo" type="text" placeholder="내용 / 메모" value="${escapeHtml(existing ? existing.memo || '' : '')}" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white" />
+          <button type="submit" class="w-full py-3 rounded-xl bg-white text-black text-sm font-bold hover:bg-zinc-200 transition">저장</button>
+        </form>
+      `;
+      showSheet();
+
+      const mainSel = document.getElementById('budMainCat');
+      const syncCats = () => {
+        const list = state.data.categories[type] || [];
+        mainSel.innerHTML = list.map(c => `<option value="${escapeHtml(c.name)}" ${c.name === curMain ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
+      };
+      syncCats();
+
+      document.getElementById('budTypeExp').addEventListener('click', () => {
+        type = 'expense';
+        document.getElementById('budTypeExp').className = 'py-2 rounded-lg text-xs font-bold transition bg-elevated text-expense';
+        document.getElementById('budTypeInc').className = 'py-2 rounded-lg text-xs font-bold transition text-zinc-400';
+        syncCats();
+      });
+      document.getElementById('budTypeInc').addEventListener('click', () => {
+        type = 'income';
+        document.getElementById('budTypeInc').className = 'py-2 rounded-lg text-xs font-bold transition bg-elevated text-income';
+        document.getElementById('budTypeExp').className = 'py-2 rounded-lg text-xs font-bold transition text-zinc-400';
+        syncCats();
+      });
+
+      document.getElementById('budgetForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const bDate = document.getElementById('budDate').value || dateStr;
+        const payload = {
+          id: existing ? existing.id : 'b_' + Date.now(),
+          date: bDate,
+          type,
+          amount: Number(document.getElementById('budAmount').value || 0),
+          mainCat: mainSel.value || '기타',
+          subCat: existing ? existing.subCat || '' : '',
+          payment: document.getElementById('budPayment').value,
+          memo: document.getElementById('budMemo').value.trim()
+        };
+        if (existing) {
+          const idx = state.data.budgets.findIndex(x => x.id === existing.id);
+          if (idx > -1) state.data.budgets[idx] = payload;
+        } else {
+          state.data.budgets.push(payload);
+        }
+        saveData();
+        refreshVisible();
+        openDateSheet(bDate);
+        showToast(existing ? '내역이 수정되었습니다.' : '내역이 추가되었습니다.');
+      });
+    };
+
+    window.openDiaryForm = function(dateStr) {
+      const existing = (state.data.diaries && state.data.diaries[dateStr]) || null;
+      sheetContent.innerHTML = `
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-bold text-amber-400">${getKoreanDateLabel(dateStr)} 일기</h2>
+          <button onclick="closeSheet()" class="text-xs text-zinc-400 hover:text-white">닫기</button>
+        </div>
+        <form id="diaryForm" class="space-y-3">
+          <textarea id="diaryContent" rows="8" placeholder="오늘 하루는 어땠나요?" class="w-full bg-amoled border border-borderline rounded-2xl p-3.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400">${escapeHtml(existing ? existing.content : '')}</textarea>
+          <div class="flex gap-2">
+            ${existing && existing.content ? `<button type="button" id="deleteDiaryBtn" class="px-4 py-3 rounded-xl bg-elevated border border-borderline text-xs font-bold text-red-400">삭제</button>` : ''}
+            <button type="submit" class="flex-1 py-3 rounded-xl bg-amber-400 text-black text-sm font-bold hover:bg-amber-300 transition">저장</button>
+          </div>
+        </form>
+      `;
+      showSheet();
+
+      const delBtn = document.getElementById('deleteDiaryBtn');
+      if (delBtn) {
+        delBtn.addEventListener('click', () => {
+          delete state.data.diaries[dateStr];
+          saveData();
+          refreshVisible();
+          closeSheet();
+          showToast('일기가 삭제되었습니다.');
+        });
+      }
+
+      document.getElementById('diaryForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const content = document.getElementById('diaryContent').value.trim();
+        if (!state.data.diaries) state.data.diaries = {};
+        if (!content) {
+          delete state.data.diaries[dateStr];
+        } else {
+          state.data.diaries[dateStr] = { content, updatedAt: new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) };
+        }
+        saveData();
+        refreshVisible();
+        closeSheet();
+        showToast('일기가 저장되었습니다.');
+      });
+    };
+
+    window.openGoalForm = function(goalId = null) {
+      const existing = goalId ? (state.data.goals || []).find(g => g.id === goalId) : null;
+      const gCats = state.data.goalCategories || [];
+      let selectedDays = existing && Array.isArray(existing.days) ? [...existing.days] : [0,1,2,3,4,5,6];
+
+      sheetContent.innerHTML = `
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-base font-bold text-white">${existing ? '목표 수정' : '목표 추가'}</h2>
+          <button onclick="closeSheet()" class="text-xs text-zinc-400 hover:text-white">취소</button>
+        </div>
+        <form id="goalForm" class="space-y-3">
+          <input id="goalTitle" type="text" required placeholder="목표 이름 (예: 물 2L 마시기)" value="${escapeHtml(existing ? existing.title : '')}" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-white" />
+          <input id="goalMainCat" type="text" placeholder="대분류 (예: 건강, 자기계발)" value="${escapeHtml(existing ? existing.mainCat : (gCats[0] ? gCats[0].name : '건강'))}" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500" />
+          <div>
+            <div class="text-[11px] text-zinc-400 mb-1.5">반복 요일</div>
+            <div class="flex gap-1">
+              ${DAY_LABELS.map((lbl, idx) => `<button type="button" data-gd="${idx}" class="flex-1 py-2 rounded-lg text-xs font-bold border transition ${selectedDays.includes(idx) ? 'bg-white text-black border-white' : 'bg-amoled text-zinc-400 border-borderline'}">${lbl}</button>`).join('')}
+            </div>
+          </div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-white text-black text-sm font-bold hover:bg-zinc-200 transition">저장</button>
+        </form>
+      `;
+      showSheet();
+
+      sheetContent.querySelectorAll('[data-gd]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const d = Number(btn.dataset.gd);
+          if (selectedDays.includes(d)) selectedDays = selectedDays.filter(x => x !== d);
+          else selectedDays.push(d);
+          btn.className = `flex-1 py-2 rounded-lg text-xs font-bold border transition ${selectedDays.includes(d) ? 'bg-white text-black border-white' : 'bg-amoled text-zinc-400 border-borderline'}`;
+        });
+      });
+
+      document.getElementById('goalForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const isDaily = selectedDays.length === 7;
+        const payload = {
+          id: existing ? existing.id : 'g_' + Date.now(),
+          title: document.getElementById('goalTitle').value.trim(),
+          mainCat: document.getElementById('goalMainCat').value.trim() || '기타',
+          subCat: existing ? existing.subCat || '' : '',
+          repeatType: isDaily ? 'daily' : 'days',
+          days: selectedDays.length ? selectedDays.sort() : [0,1,2,3,4,5,6]
+        };
+        if (existing) {
+          const idx = state.data.goals.findIndex(x => x.id === existing.id);
+          if (idx > -1) state.data.goals[idx] = payload;
+        } else {
+          state.data.goals.push(payload);
+        }
+        saveData();
+        renderGoalsTab();
+        refreshVisible();
+        closeSheet();
+        showToast(existing ? '목표가 수정되었습니다.' : '목표가 추가되었습니다.');
+      });
     };
 
     function refreshVisible() {
