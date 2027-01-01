@@ -1165,7 +1165,7 @@
         }).join('');
 
         return `
-          <div role="button" tabindex="0" data-date="${cell.dateStr}" class="cal-cell min-h-[96px] p-1 border-b border-r border-borderline/60 flex flex-col justify-between text-left hover:bg-surface active:bg-elevated transition select-none cursor-pointer ${cell.isCurrentMonth ? '' : 'opacity-40'}">
+          <div role="button" tabindex="0" data-date="${cell.dateStr}" data-current-month="${cell.isCurrentMonth ? '1' : '0'}" class="cal-cell min-h-[96px] p-1 border-b border-r border-borderline/60 flex flex-col justify-between text-left ${cell.isCurrentMonth ? 'hover:bg-surface active:bg-elevated cursor-pointer' : 'opacity-40 cursor-default'} transition select-none">
             <div class="w-full space-y-0.5 pointer-events-none">
               <div class="flex items-center justify-between">
                 <span class="flex items-center gap-1">
@@ -1246,18 +1246,18 @@
       grid.onclick = (e) => {
         if (skipNextClick) { skipNextClick = false; return; }
         const cell = e.target.closest('.cal-cell');
-        if (cell && cell.dataset.date) openDateSheet(cell.dataset.date);
+        if (cell && cell.dataset.date && cell.dataset.currentMonth === '1') openDateSheet(cell.dataset.date);
       };
 
       grid.onmousedown = (e) => {
         if (e.button !== 0) return;
         const cell = e.target.closest('.cal-cell');
-        if (cell && cell.dataset.date) startDrag(cell.dataset.date);
+        if (cell && cell.dataset.date && cell.dataset.currentMonth === '1') startDrag(cell.dataset.date);
       };
       grid.onmousemove = (e) => {
         if (!isDragging) return;
         const cell = e.target.closest('.cal-cell');
-        if (cell && cell.dataset.date) moveDrag(cell.dataset.date);
+        if (cell && cell.dataset.date && cell.dataset.currentMonth === '1') moveDrag(cell.dataset.date);
       };
       window.onmouseup = endDrag;
 
@@ -1266,6 +1266,8 @@
         if (!cell || !cell.dataset.date || !e.touches || !e.touches[0]) return;
         touchStartX = e.touches[0].clientX;
         touchStartY = e.touches[0].clientY;
+        // 이전/다음 달 날짜는 스와이프는 허용하되 꾹 눌러 드래그 선택은 막음
+        if (cell.dataset.currentMonth !== '1') return;
         const targetDate = cell.dataset.date;
         cancelLongPress();
         // 0.3초(300ms) 길게 눌렀을 때만 드래그 선택 모드 진입
@@ -1286,7 +1288,7 @@
         }
         const el = document.elementFromPoint(e.touches[0].clientX, e.touches[0].clientY);
         const cell = el ? el.closest('.cal-cell') : null;
-        if (cell && cell.dataset.date) {
+        if (cell && cell.dataset.date && cell.dataset.currentMonth === '1') {
           e.preventDefault();
           moveDrag(cell.dataset.date);
         }
