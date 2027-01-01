@@ -1141,6 +1141,17 @@
           ? 'text-slate-600'
           : cell.dow === 0 ? 'text-red-400' : cell.dow === 6 ? 'text-blue-400' : 'text-zinc-200';
 
+        // 연속(여러 날) 일정이 걸린 칸은 배경색은 유지하고 세로 외곽선만 없애 하나로 합친 느낌 구현
+        const multiEvents = state.showEvents ? dayEvents.filter(ev => (ev.endDate || ev.date) !== ev.date) : [];
+        const primaryMulti = multiEvents[0] || null;
+        let rightBorderClass = 'border-r border-borderline/60';
+        if (primaryMulti && cell.isCurrentMonth) {
+          const mEnd = primaryMulti.endDate || primaryMulti.date;
+          if (cell.dateStr < mEnd && cell.dow < 6) {
+            rightBorderClass = 'border-r border-transparent';
+          }
+        }
+
         const evBadges = !state.showEvents ? '' : dayEvents.slice(0, 3).map(ev => {
           const evStart = ev.date;
           const evEnd = ev.endDate || ev.date;
@@ -1153,9 +1164,9 @@
           const showTitle = isStart || isWeekStart;
           const roundLeft = isStart || isWeekStart ? 'rounded-l-md' : '';
           const roundRight = isEnd || cell.dow === 6 ? 'rounded-r-md' : '';
-          const marginClass = `${isStart ? '' : '-ml-1'} ${isEnd ? '' : '-mr-1'}`;
+          const marginClass = `${isStart ? '' : '-ml-[5px]'} ${isEnd ? '' : '-mr-[5px]'}`;
           const borderLeft = isStart ? `border-left:2px solid ${ev.color};` : '';
-          const textWrapClass = showTitle ? 'relative z-10 overflow-visible whitespace-nowrap' : 'overflow-hidden whitespace-nowrap';
+          const textWrapClass = showTitle ? 'relative z-20 overflow-visible whitespace-nowrap' : 'relative z-10 overflow-hidden whitespace-nowrap';
           let spanDays = 1;
           if (showTitle) {
             const [ey, em, ed] = evEnd.split('-').map(Number);
@@ -1163,11 +1174,11 @@
             const diffDays = Math.round((new Date(ey, em - 1, ed) - new Date(cy, cm - 1, cd)) / 86400000) + 1;
             spanDays = Math.max(1, Math.min(diffDays, 7 - cell.dow));
           }
-          return `<div class="h-[16px] flex items-center text-[9px] leading-none px-1 text-white ${textWrapClass} ${roundLeft} ${roundRight} ${marginClass}" style="background-color:${ev.color}44; ${borderLeft}">${showTitle ? `<span class="relative z-10 block shrink-0 text-center" style="width:${spanDays * 100}%">${escapeHtml(ev.title)}</span>` : '&nbsp;'}</div>`;
+          return `<div class="h-[16px] flex items-center text-[9px] leading-none px-1 text-white ${textWrapClass} ${roundLeft} ${roundRight} ${marginClass}" style="background-color:${ev.color}55; ${borderLeft}">${showTitle ? `<span class="relative z-20 block shrink-0 text-center font-medium" style="width:${spanDays * 100}%">${escapeHtml(ev.title)}</span>` : '&nbsp;'}</div>`;
         }).join('');
 
         return `
-          <div role="button" tabindex="0" data-date="${cell.dateStr}" data-current-month="${cell.isCurrentMonth ? '1' : '0'}" class="cal-cell min-h-[96px] p-1 border-b border-r border-borderline/60 flex flex-col justify-between text-left ${cell.isCurrentMonth ? 'hover:bg-surface active:bg-elevated cursor-pointer' : 'opacity-40 cursor-default'} transition select-none">
+          <div role="button" tabindex="0" data-date="${cell.dateStr}" data-current-month="${cell.isCurrentMonth ? '1' : '0'}" class="cal-cell min-h-[96px] p-1 border-b border-borderline/60 ${rightBorderClass} flex flex-col justify-between text-left ${cell.isCurrentMonth ? 'hover:bg-surface active:bg-elevated cursor-pointer' : 'opacity-40 cursor-default'} transition select-none">
             <div class="w-full space-y-0.5 pointer-events-none">
               <div class="flex items-center justify-between">
                 <span class="flex items-center gap-1">
