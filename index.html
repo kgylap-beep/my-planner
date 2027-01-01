@@ -1483,204 +1483,94 @@
     }
 
     // 분류 관리 탭 렌더링 (오류 방지용 복구)
-    function renderCategoryManager(mount) {
+    function renderCategoryManager(mount, onBack = null) {
       if (!mount) return;
       const type = state.catManageType || 'expense';
       const list = state.data.categories[type] || [];
       mount.innerHTML = `
+        <div class="flex items-center justify-between mb-3">
+          <div class="text-sm font-bold text-white">가계부 분류 관리</div>
+          ${onBack ? `<button type="button" id="cmBackBtn" class="text-xs text-zinc-400 hover:text-white">← 돌아가기</button>` : ''}
+        </div>
         <div class="grid grid-cols-2 gap-1.5 bg-surface p-1 rounded-2xl border border-borderline mb-3">
           <button type="button" id="cmTypeExp" class="py-2 rounded-xl text-xs font-semibold transition ${type === 'expense' ? 'bg-elevated text-expense border border-borderline' : 'text-zinc-400'}">지출 분류</button>
           <button type="button" id="cmTypeInc" class="py-2 rounded-xl text-xs font-semibold transition ${type === 'income' ? 'bg-elevated text-income border border-borderline' : 'text-zinc-400'}">수입 분류</button>
         </div>
-        <div class="space-y-2">
+        <form id="cmAddMainForm" class="flex gap-2 mb-3">
+          <input id="cmNewMainInput" type="text" placeholder="새 대분류 이름 (예: 의료)" class="flex-1 bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white" />
+          <button type="submit" class="px-3.5 py-2 rounded-xl bg-white text-black text-xs font-bold shrink-0">추가</button>
+        </form>
+        <div class="space-y-2 max-h-[52vh] overflow-y-auto no-scrollbar">
           ${list.map(c => `
-            <div class="bg-surface border border-borderline rounded-2xl p-3">
-              <div class="text-sm font-bold text-white">${escapeHtml(c.name)}</div>
-              <div class="flex flex-wrap gap-1.5 mt-2">
-                ${(c.subs || []).map(s => `<span class="text-[11px] px-2 py-0.5 rounded-lg bg-elevated border border-borderline text-zinc-300">${escapeHtml(s)}</span>`).join('')}
+            <div class="bg-surface border border-borderline rounded-2xl p-3 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-sm font-bold text-white">${escapeHtml(c.name)}</span>
+                <button type="button" data-del-main="${c.id}" class="text-[11px] text-zinc-500 hover:text-red-400">삭제</button>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${(c.subs || []).map(s => `
+                  <span class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-lg bg-elevated border border-borderline text-zinc-300">
+                    ${escapeHtml(s)}
+                    <button type="button" data-del-sub="${c.id}::${escapeHtml(s)}" class="text-zinc-500 hover:text-red-400 ml-0.5">×</button>
+                  </span>
+                `).join('')}
+              </div>
+              <div class="flex gap-1.5 pt-1">
+                <input type="text" data-sub-input="${c.id}" placeholder="소분류 추가" class="flex-1 bg-amoled border border-borderline rounded-lg px-2.5 py-1.5 text-[11px] text-white placeholder-zinc-500 focus:outline-none focus:border-slate-500" />
+                <button type="button" data-add-sub="${c.id}" class="px-2.5 py-1.5 rounded-lg bg-elevated border border-borderline text-[11px] font-semibold text-zinc-200 hover:text-white shrink-0">+ 추가</button>
               </div>
             </div>
           `).join('')}
         </div>
       `;
-      document.getElementById('cmTypeExp').addEventListener('click', () => { state.catManageType = 'expense'; renderCategoryManager(mount); });
-      document.getElementById('cmTypeInc').addEventListener('click', () => { state.catManageType = 'income'; renderCategoryManager(mount); });
-    }
-
-    // 목표 달성 통계 렌더링 (누락되었던 함수 선언부 복구)
-    function renderGoalStats(start, end) {
-      const pctEl = document.getElementById('goalStatsOverallPct');
-      const barEl = document.getElementById('goalStatsOverallBar');
-      const descEl = document.getElementById('goalStatsOverallDesc');
-      const listEl = document.getElementById('goalStatsList');
-      if (!pctEl || !barEl || !descEl || !listEl) return;
-
-      const goals = state.data.goals || [];
-      if (goals.length === 0) {
-        pctEl.textContent = '0%';
-        barEl.style.width = '0%';
-        descEl.textContent = '등록된 목표가 없습니다.';
-        listEl.innerHTML = '';
-        return;
+      if (onBack) {
+        document.getElementById('cmBackBtn')?.addEventListener('click', onBack);
       }
-
-      const [sy, sm, sd] = start.split('-').map(Number);
-      const [ey, em, ed] = end.split('-').map(Number);
-      const startDt = new Date(sy, sm - 1, sd);
-      const endDt = new Date(ey, em - 1, ed);
-
-      let totalScheduled = 0, totalDone = 0;
-      const perGoal = {};
-      goals.forEach(g => { perGoal[g.id] = { goal: g, scheduled: 0, done: 0 }; });
-
-      for (let d = new Date(startDt); d <= endDt; d.setDate(d.getDate() + 1)) {
-        const dateStr = formatDate(d);
-        const dow = d.getDay();
-        const checkedIds = state.data.goalChecks[dateStr] || [];
-        goals.forEach(g => {
-          if (g.createdAt && dateStr < g.createdAt) return;
-          if (g.repeatType === 'daily' || (Array.isArray(g.days) && g.days.includes(dow))) {
-            totalScheduled++;
-            perGoal[g.id].scheduled++;
-            if (checkedIds.includes(g.id)) {
-              totalDone++;
-              perGoal[g.id].done++;
-            }
-          }
-        });
-      }
-
-      const overallPct = totalScheduled > 0 ? Math.round((totalDone / totalScheduled) * 100) : 0;
-      pctEl.textContent = `${overallPct}%`;
-      barEl.style.width = `${overallPct}%`;
-      descEl.textContent = `완료 ${totalDone}회 / 예정 ${totalScheduled}회`;
-
-      listEl.innerHTML = Object.values(perGoal)
-        .filter(item => item.scheduled > 0)
-        .map(({ goal, scheduled, done }) => {
-          const pct = Math.round((done / scheduled) * 100);
-          const catText = goal.subCat ? `${goal.mainCat} > ${goal.subCat}` : goal.mainCat;
-          return `
-            <div class="space-y-1">
-              <div class="flex items-center justify-between text-xs">
-                <div class="min-w-0 truncate">
-                  <span class="text-[10px] text-zinc-400 mr-1.5">[${escapeHtml(catText)}]</span>
-                  <span class="text-white font-medium">${escapeHtml(goal.title)}</span>
-                </div>
-                <span class="text-[11px] font-semibold tabular-nums shrink-0 ${pct === 100 ? 'text-emerald-400' : 'text-zinc-300'}">${done}/${scheduled} (${pct}%)</span>
-              </div>
-              <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                <div class="h-full transition-all" style="width:${pct}%; background-color:${goal.color || (pct === 100 ? '#34d399' : '#60a5fa')}"></div>
-              </div>
-            </div>`;
-        }).join('');
-    }
-
-    function renderPieChart(sortedEntries, chartTotal) {
-      const ctx = document.getElementById('donutChart').getContext('2d');
-      if (donutChartInstance) donutChartInstance.destroy();
-
-      const isExpChart = state.statsChartType === 'expense';
-      const subLabel = isExpChart ? '가장 큰 지출' : '가장 큰 수입';
-
-      if (sortedEntries.length === 0) {
-        donutChartInstance = new Chart(ctx, {
-          type: 'doughnut',
-          plugins: [donutCenterTextPlugin],
-          data: { labels: ['데이터 없음'], datasets: [{ data: [1], backgroundColor: ['#18181c'], borderWidth: 0 }] },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            cutout: '70%',
-            layout: { padding: 12 },
-            plugins: {
-              legend: { display: false },
-              tooltip: { enabled: false },
-              donutCenterText: { subText: subLabel, mainText: '내역 없음' }
-            },
-            animation: { duration: 250 }
-          }
-        });
-        return;
-      }
-
-      const topCategoryName = sortedEntries[0][0];
-
-      donutChartInstance = new Chart(ctx, {
-        type: 'doughnut',
-        plugins: [donutCenterTextPlugin],
-        data: {
-          labels: sortedEntries.map(e => e[0]),
-          datasets: [{
-            data: sortedEntries.map(e => e[1]),
-            backgroundColor: sortedEntries.map((_, idx) => CHART_COLORS[idx % CHART_COLORS.length]),
-            borderWidth: 0,
-            hoverOffset: 4
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          cutout: '70%',
-          layout: { padding: 12 },
-          plugins: {
-            legend: { display: false },
-            donutCenterText: { subText: subLabel, mainText: topCategoryName },
-            tooltip: {
-              backgroundColor: '#111114',
-              borderColor: '#27272e',
-              borderWidth: 1,
-              titleColor: '#f4f4f5',
-              bodyColor: '#d4d4d8',
-              callbacks: {
-                label: (context) => {
-                  const val = context.raw || 0;
-                  const pct = chartTotal ? ((val / chartTotal) * 100).toFixed(1) : 0;
-                  return ` ${formatWon(val)}원 (${pct}%)`;
-                }
-              }
-            }
-          },
-          animation: { duration: 300 }
-        }
+      document.getElementById('cmTypeExp').addEventListener('click', () => { state.catManageType = 'expense'; renderCategoryManager(mount, onBack); });
+      document.getElementById('cmTypeInc').addEventListener('click', () => { state.catManageType = 'income'; renderCategoryManager(mount, onBack); });
+      document.getElementById('cmAddMainForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('cmNewMainInput').value.trim();
+        if (!name) return;
+        if (list.some(c => c.name === name)) { showToast('이미 존재하는 대분류입니다.'); return; }
+        list.push({ id: `c_${type}_${Date.now()}`, name, subs: [] });
+        saveData();
+        renderCategoryManager(mount, onBack);
+        showToast(`'${name}' 대분류가 추가되었습니다.`);
       });
-    }
-
-    function renderChartLegend(sortedEntries, chartTotal) {
-      const legendEl = document.getElementById('chartLegendList');
-      if (sortedEntries.length === 0) {
-        legendEl.innerHTML = `<div class="text-center text-xs text-zinc-500 py-2">표시할 내역이 없습니다.</div>`;
-        return;
-      }
-      legendEl.innerHTML = sortedEntries.map(([name, val], idx) => {
-        const pct = chartTotal ? ((val / chartTotal) * 100).toFixed(1) : 0;
-        const color = CHART_COLORS[idx % CHART_COLORS.length];
-        const isSelected = state.statsSelectedCat === name;
-        return `
-          <button type="button" data-cat-pick="${escapeHtml(name)}" class="w-full flex items-center justify-between px-3 py-2 rounded-xl border transition ${isSelected ? 'bg-elevated border-white' : 'bg-amoled border-borderline hover:border-slate-500'}">
-            <div class="flex items-center gap-2 min-w-0">
-              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${color}"></span>
-              <span class="text-xs font-medium text-white truncate">${escapeHtml(name)}</span>
-              <span class="text-[11px] text-zinc-400 tabular-nums">${pct}%</span>
-            </div>
-            <span class="text-xs font-semibold text-white tabular-nums">${formatWon(val)}원</span>
-          </button>`;
-      }).join('');
-      legendEl.querySelectorAll('[data-cat-pick]').forEach(btn => {
+      mount.querySelectorAll('[data-del-main]').forEach(btn => {
         btn.addEventListener('click', () => {
-          const name = btn.dataset.catPick;
-          state.statsSelectedCat = state.statsSelectedCat === name ? null : name;
-          if (state.statsSelectedCat) {
-            state.statsDetailOpen = true;
-            document.getElementById('statsListContainer')?.classList.remove('hidden');
-            document.getElementById('statsListFilterGroup')?.classList.remove('hidden');
-            const toggleBtn = document.getElementById('toggleStatsDetailBtn');
-            if (toggleBtn) toggleBtn.textContent = '접기';
-          }
-          renderStatsView();
-          if (state.statsSelectedCat) {
-            document.getElementById('activeCatFilterBar')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-          }
+          const id = btn.dataset.delMain;
+          state.data.categories[type] = (state.data.categories[type] || []).filter(c => c.id !== id);
+          saveData();
+          renderCategoryManager(mount, onBack);
+          showToast('대분류가 삭제되었습니다.');
+        });
+      });
+      mount.querySelectorAll('[data-add-sub]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.addSub;
+          const input = mount.querySelector(`[data-sub-input="${id}"]`);
+          const subName = input ? input.value.trim() : '';
+          if (!subName) return;
+          const target = list.find(c => c.id === id);
+          if (!target) return;
+          if (!Array.isArray(target.subs)) target.subs = [];
+          if (target.subs.includes(subName)) { showToast('이미 존재하는 소분류입니다.'); return; }
+          target.subs.push(subName);
+          saveData();
+          renderCategoryManager(mount, onBack);
+          showToast(`'${subName}' 소분류가 추가되었습니다.`);
+        });
+      });
+      mount.querySelectorAll('[data-del-sub]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [id, subName] = btn.dataset.delSub.split('::');
+          const target = list.find(c => c.id === id);
+          if (!target || !Array.isArray(target.subs)) return;
+          target.subs = target.subs.filter(s => s !== subName);
+          saveData();
+          renderCategoryManager(mount, onBack);
         });
       });
     }
@@ -2021,6 +1911,7 @@
       let type = existing ? existing.type : 'expense';
       const cats = state.data.categories[type] || [];
       const curMain = existing ? existing.mainCat : (cats[0] ? cats[0].name : '');
+      const curSub = existing ? (existing.subCat || '') : '';
 
       sheetContent.innerHTML = `
         <div class="flex items-center justify-between mb-4">
@@ -2033,12 +1924,19 @@
             <button type="button" id="budTypeInc" class="py-2 rounded-lg text-xs font-bold transition ${type === 'income' ? 'bg-elevated text-income' : 'text-zinc-400'}">수입</button>
           </div>
           <input id="budAmount" type="number" required min="0" placeholder="금액 (원)" value="${existing ? existing.amount : ''}" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-white" />
-          <div class="grid grid-cols-2 gap-2">
-            <select id="budMainCat" class="bg-amoled border border-borderline rounded-xl px-3 py-2.5 text-xs text-white"></select>
-            <select id="budPayment" class="bg-amoled border border-borderline rounded-xl px-3 py-2.5 text-xs text-white">
-              ${PAYMENT_METHODS.map(p => `<option value="${p}" ${existing && existing.payment === p ? 'selected' : ''}>${p}</option>`).join('')}
-            </select>
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] text-zinc-400">카테고리</span>
+              <button type="button" id="openCatMgrFromBudgetBtn" class="text-[11px] font-semibold text-income hover:underline">분류 관리</button>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <select id="budMainCat" class="bg-amoled border border-borderline rounded-xl px-3 py-2.5 text-xs text-white"></select>
+              <select id="budSubCat" class="bg-amoled border border-borderline rounded-xl px-3 py-2.5 text-xs text-white"></select>
+            </div>
           </div>
+          <select id="budPayment" class="w-full bg-amoled border border-borderline rounded-xl px-3 py-2.5 text-xs text-white">
+            ${PAYMENT_METHODS.map(p => `<option value="${p}" ${existing && existing.payment === p ? 'selected' : ''}>${p}</option>`).join('')}
+          </select>
           <input id="budDate" type="date" value="${existing ? existing.date : dateStr}" class="w-full bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white" />
           <input id="budMemo" type="text" placeholder="내용 / 메모" value="${escapeHtml(existing ? existing.memo || '' : '')}" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white" />
           <button type="submit" class="w-full py-3 rounded-xl bg-white text-black text-sm font-bold hover:bg-zinc-200 transition">저장</button>
@@ -2047,11 +1945,25 @@
       showSheet();
 
       const mainSel = document.getElementById('budMainCat');
+      const subSel = document.getElementById('budSubCat');
+      const syncSubs = (selectedSub = '') => {
+        const list = state.data.categories[type] || [];
+        const found = list.find(c => c.name === mainSel.value);
+        const subs = (found && Array.isArray(found.subs)) ? found.subs : [];
+        subSel.innerHTML = `<option value="">소분류 없음</option>` + subs.map(s => `<option value="${escapeHtml(s)}" ${s === selectedSub ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('');
+      };
       const syncCats = () => {
         const list = state.data.categories[type] || [];
         mainSel.innerHTML = list.map(c => `<option value="${escapeHtml(c.name)}" ${c.name === curMain ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
+        syncSubs(curSub);
       };
       syncCats();
+      mainSel.addEventListener('change', () => syncSubs(''));
+
+      document.getElementById('openCatMgrFromBudgetBtn').addEventListener('click', () => {
+        state.catManageType = type;
+        renderCategoryManager(sheetContent, () => openBudgetForm(dateStr, budgetId));
+      });
 
       document.getElementById('budTypeExp').addEventListener('click', () => {
         type = 'expense';
@@ -2075,7 +1987,7 @@
           type,
           amount: Number(document.getElementById('budAmount').value || 0),
           mainCat: mainSel.value || '기타',
-          subCat: existing ? existing.subCat || '' : '',
+          subCat: subSel.value || '',
           payment: document.getElementById('budPayment').value,
           memo: document.getElementById('budMemo').value.trim()
         };
