@@ -1,0 +1,2444 @@
+<!DOCTYPE html>
+<html lang="ko" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>올블랙 비서 - 캘린더 & 가계부</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js (원 그래프 통계) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <!-- Pretendard Font -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Pretendard', 'Inter', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            amoled: '#060b18',
+            surface: '#0e172c',
+            elevated: '#182544',
+            borderline: '#243456',
+            income: '#60a5fa',
+            expense: '#f87171',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    *{-webkit-tap-highlight-color:transparent;box-sizing:border-box}
+    html,body{background:#060b18;color:#f8fafc;margin:0;padding:0;font-family:'Pretendard','Inter',sans-serif;height:100%}
+    .no-scrollbar::-webkit-scrollbar{display:none}
+    .no-scrollbar{-ms-overflow-style:none;scrollbar-width:none}
+    @keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
+    @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+    .sheet-enter{animation:slideUp .25s cubic-bezier(.22,1,.36,1) forwards}
+    .backdrop-enter{animation:fadeIn .2s ease-out forwards}
+    input[type="time"]::-webkit-calendar-picker-indicator,input[type="date"]::-webkit-calendar-picker-indicator{filter:invert(1);opacity:.75}
+    input[type="color"]{-webkit-appearance:none;appearance:none;border:none;padding:0;background:transparent;cursor:pointer}
+    input[type="color"]::-webkit-color-swatch-wrapper{padding:0}
+    input[type="color"]::-webkit-color-swatch{border:2px solid #fff;border-radius:9999px}
+    .line-clamp-2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.25;max-height:2.5em}
+    .cal-cell-selected{background:rgba(59,130,246,.22)!important;box-shadow:inset 0 0 0 1px rgba(59,130,246,.6)}
+  </style>
+</head>
+<body class="bg-amoled text-white flex justify-center items-start min-h-screen">
+
+  <!-- 모바일 앱 컨테이너 (최대 430px 중앙 정렬) -->
+  <div id="app" class="relative w-full max-w-[430px] mx-auto min-h-screen bg-amoled flex flex-col sm:border-x sm:border-borderline pb-20">
+
+    <!-- 상단 헤더 -->
+    <header id="mainHeader" class="px-4 pt-5 pb-3 bg-amoled border-b border-borderline sticky top-0 z-20">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-1.5">
+          <button id="prevMonthBtn" class="p-2 -ml-2 rounded-full hover:bg-elevated active:scale-95 transition text-zinc-400 hover:text-white" aria-label="이전 달">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+          </button>
+          <h1 id="currentMonthLabel" class="text-xl font-bold tracking-tight text-white">2026년 12월</h1>
+          <button id="nextMonthBtn" class="p-2 rounded-full hover:bg-elevated active:scale-95 transition text-zinc-400 hover:text-white" aria-label="다음 달">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+          </button>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="openSearchBtn" class="p-2 rounded-full bg-elevated border border-borderline text-zinc-300 hover:text-white hover:bg-slate-800 active:scale-95 transition" aria-label="검색">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35"/></svg>
+          </button>
+          <button id="toggleFilterBarBtn" type="button" class="p-2 rounded-full bg-elevated border border-borderline text-zinc-300 hover:text-white hover:bg-slate-800 active:scale-95 transition" aria-label="표시 필터">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4h18M6 12h12M10 20h4"/></svg>
+          </button>
+          <button id="openSettingsBtn" type="button" class="p-2 rounded-full bg-elevated border border-borderline text-zinc-300 hover:text-white hover:bg-slate-800 active:scale-95 transition" aria-label="설정">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 캘린더 표시 필터 토글 (기본 숨김, 상단 필터 버튼으로 펼침) -->
+      <div id="calendarFilterBar" class="hidden mt-2.5 flex items-center gap-1.5">
+        <button id="toggleShowEvents" type="button" class="flex-1 py-1.5 rounded-xl text-[11px] font-semibold border transition bg-white text-black border-white">
+          일정
+        </button>
+        <button id="toggleShowBudget" type="button" class="flex-1 py-1.5 rounded-xl text-[11px] font-semibold border transition bg-white text-black border-white">
+          가계부
+        </button>
+        <button id="toggleShowGoals" type="button" class="flex-1 py-1.5 rounded-xl text-[11px] font-semibold border transition bg-white text-black border-white">
+          목표 달성률
+        </button>
+      </div>
+
+      <!-- 월간 요약 바 -->
+      <div id="summaryCardBar" class="mt-3 grid grid-cols-3 gap-2 bg-surface rounded-2xl p-2.5 border border-borderline transition-all">
+        <div class="summary-item flex flex-col items-center">
+          <span class="text-[11px] text-zinc-400">총 수입</span>
+          <span id="summaryIncome" class="text-sm font-semibold text-income mt-0.5 tabular-nums">0</span>
+        </div>
+        <div class="summary-item summary-item-mid flex flex-col items-center border-x border-borderline">
+          <span class="text-[11px] text-zinc-400">총 지출</span>
+          <span id="summaryExpense" class="text-sm font-semibold text-expense mt-0.5 tabular-nums">0</span>
+        </div>
+        <div class="summary-item flex flex-col items-center">
+          <span class="text-[11px] text-zinc-400">합계</span>
+          <span id="summaryTotal" class="text-sm font-semibold text-white mt-0.5 tabular-nums">0</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- 메인 컨텐츠 -->
+    <main class="flex-1">
+
+      <!-- 탭 1: 월간 캘린더 -->
+      <section id="calendarView" class="flex flex-col">
+        <div class="grid grid-cols-7 text-center text-[11px] font-medium py-2 border-b border-borderline bg-amoled">
+          <div class="text-red-400">일</div>
+          <div class="text-zinc-400">월</div>
+          <div class="text-zinc-400">화</div>
+          <div class="text-zinc-400">수</div>
+          <div class="text-zinc-400">목</div>
+          <div class="text-zinc-400">금</div>
+          <div class="text-blue-400">토</div>
+        </div>
+        <div id="calendarGrid" class="grid grid-cols-7 bg-amoled"></div>
+      </section>
+
+      <!-- 탭 2: 내역 / 통계 -->
+      <section id="statsView" class="hidden px-4 pt-4 pb-6 space-y-4">
+        <!-- 기간 필터 (월간 / 연간 / 사용자 지정) -->
+        <div class="grid grid-cols-3 gap-1.5 bg-surface p-1 rounded-2xl border border-borderline">
+          <button data-period="month" class="period-tab py-2 rounded-xl text-xs font-semibold bg-elevated text-white border border-borderline transition">월간</button>
+          <button data-period="year" class="period-tab py-2 rounded-xl text-xs font-semibold text-zinc-400 hover:text-white transition">연간</button>
+          <button data-period="custom" class="period-tab py-2 rounded-xl text-xs font-semibold text-zinc-400 hover:text-white transition">사용자 지정</button>
+        </div>
+
+        <!-- 기간 상세 선택기 (카드 없이 글씨와 기능만 표시) -->
+        <div id="periodSelectorBox" class="px-1 py-1"></div>
+
+        <!-- 목표 달성 통계 카드 -->
+        <div id="goalStatsCard" class="bg-surface border border-borderline rounded-3xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-white">목표 달성 통계</h2>
+            <div class="flex items-center gap-2">
+              <span id="goalStatsOverallPct" class="text-sm font-bold text-emerald-400 tabular-nums">0%</span>
+              <button id="toggleGoalStatsDetailBtn" type="button" class="px-2.5 py-1 rounded-lg bg-elevated border border-borderline text-[11px] font-medium text-zinc-300 hover:text-white active:scale-95 transition">
+                상세 내역
+              </button>
+            </div>
+          </div>
+          <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+            <div id="goalStatsOverallBar" class="h-full bg-emerald-400 transition-all" style="width:0%"></div>
+          </div>
+          <div id="goalStatsOverallDesc" class="text-[11px] text-zinc-400">완료 0회 / 예정 0회</div>
+          <div id="goalStatsList" class="hidden space-y-2 pt-2 border-t border-borderline"></div>
+        </div>
+
+        <!-- 파이 차트 카드 -->
+        <div class="bg-surface border border-borderline rounded-3xl p-4 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-white">카테고리별 비중</h2>
+            <div class="flex gap-1 bg-amoled p-0.5 rounded-xl border border-borderline text-[11px]">
+              <button id="chartTypeExpense" class="px-2.5 py-1 rounded-lg bg-elevated text-expense font-semibold transition">지출</button>
+              <button id="chartTypeIncome" class="px-2.5 py-1 rounded-lg text-zinc-400 hover:text-white font-semibold transition">수입</button>
+            </div>
+          </div>
+
+          <div class="relative w-full h-64 mx-auto flex items-center justify-center">
+            <canvas id="donutChart"></canvas>
+          </div>
+          <div id="pieTotalSummary" class="text-center text-xs text-zinc-400">
+            총 지출: <strong class="text-white tabular-nums">0원</strong>
+          </div>
+
+          <!-- 카테고리 범례 및 비중 리스트 -->
+          <div id="chartLegendList" class="space-y-2 pt-2 border-t border-borderline"></div>
+        </div>
+
+        <!-- 기간 요약 바 -->
+        <div class="grid grid-cols-3 gap-2 bg-surface rounded-2xl p-3 border border-borderline">
+          <div class="flex flex-col items-center">
+            <span class="text-[11px] text-zinc-400">기간 수입</span>
+            <span id="statsIncome" class="text-sm font-semibold text-income mt-0.5 tabular-nums">0</span>
+          </div>
+          <div class="flex flex-col items-center border-x border-borderline">
+            <span class="text-[11px] text-zinc-400">기간 지출</span>
+            <span id="statsExpense" class="text-sm font-semibold text-expense mt-0.5 tabular-nums">0</span>
+          </div>
+          <div class="flex flex-col items-center">
+            <span class="text-[11px] text-zinc-400">순수익</span>
+            <span id="statsNet" class="text-sm font-semibold text-white mt-0.5 tabular-nums">0</span>
+          </div>
+        </div>
+
+        <!-- 필터 상태 안내 (카테고리 클릭 시) -->
+        <div id="activeCatFilterBar" class="hidden flex items-center justify-between bg-elevated border border-borderline rounded-xl px-3 py-2 text-xs">
+          <span>선택된 분류: <strong id="activeCatFilterName" class="text-white"></strong></span>
+          <button id="clearCatFilterBtn" class="text-zinc-400 hover:text-white underline">전체 보기</button>
+        </div>
+
+        <!-- 기록 유형 필터 -->
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <h3 class="text-sm font-bold text-white">상세 내역</h3>
+            <button id="toggleStatsDetailBtn" type="button" class="px-2.5 py-1 rounded-lg bg-elevated border border-borderline text-[11px] font-medium text-zinc-300 hover:text-white active:scale-95 transition">
+              상세 내역
+            </button>
+          </div>
+          <div id="statsListFilterGroup" class="hidden flex gap-1 bg-surface p-1 rounded-xl border border-borderline text-[11px]">
+            <button data-lfilter="all" class="lfilter-btn px-2.5 py-1 rounded-lg bg-elevated text-white font-medium">전체</button>
+            <button data-lfilter="budget" class="lfilter-btn px-2.5 py-1 rounded-lg text-zinc-400 hover:text-white">가계부</button>
+            <button data-lfilter="event" class="lfilter-btn px-2.5 py-1 rounded-lg text-zinc-400 hover:text-white">일정</button>
+          </div>
+        </div>
+
+        <div id="statsListContainer" class="hidden space-y-2.5"></div>
+      </section>
+
+      <!-- 탭 3: 분류 관리 -->
+      <section id="categoryTabView" class="hidden px-4 pt-5 pb-6 space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-lg font-bold text-white">분류 관리</h2>
+            <p class="text-xs text-zinc-400 mt-0.5">대분류와 소분류를 자유롭게 추가·삭제하세요.</p>
+          </div>
+        </div>
+        <div id="categoryTabMount"></div>
+      </section>
+
+      <!-- 탭 4: 목표 관리 -->
+      <section id="goalsTabView" class="hidden px-4 pt-5 pb-6 space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-lg font-bold text-white">목표 관리</h2>
+            <p class="text-xs text-zinc-400 mt-0.5">매일 또는 요일별 목표를 대분류/소분류로 관리하세요.</p>
+          </div>
+          <button onclick="openGoalForm()" class="px-3.5 py-2 rounded-xl bg-white text-black text-xs font-bold hover:bg-zinc-200 active:scale-95 transition shrink-0">
+            + 목표 추가
+          </button>
+        </div>
+        <!-- 보기 옵션 (분류별 / 요일별) -->
+        <div class="grid grid-cols-2 gap-1.5 bg-surface p-1 rounded-2xl border border-borderline">
+          <button id="goalViewByCatBtn" type="button" class="py-2 rounded-xl text-xs font-semibold bg-elevated text-white border border-borderline transition">분류별 보기</button>
+          <button id="goalViewByDayBtn" type="button" class="py-2 rounded-xl text-xs font-semibold text-zinc-400 hover:text-white transition">요일별 보기</button>
+        </div>
+        <!-- 요일 선택 바 (요일별 보기 시 표시) -->
+        <div id="goalDayFilterBar" class="hidden flex items-center gap-1"></div>
+        <div id="goalsTabMount" class="space-y-3"></div>
+      </section>
+
+      <!-- 탭 5: 일기 모아보기 -->
+      <section id="diaryTabView" class="hidden px-4 pt-5 pb-6 space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-lg font-bold text-white">일기</h2>
+            <p class="text-xs text-zinc-400 mt-0.5">작성한 일기를 한눈에 모아보세요.</p>
+          </div>
+          <button onclick="openDiaryForm(formatDate(new Date()))" class="px-3.5 py-2 rounded-xl bg-amber-400 text-black text-xs font-bold hover:bg-amber-300 active:scale-95 transition shrink-0">
+            + 오늘 일기
+          </button>
+        </div>
+        <div id="diaryTabMount" class="space-y-3"></div>
+      </section>
+
+    </main>
+
+    <!-- 하단 고정 네비게이션 바 -->
+    <div class="fixed bottom-0 left-0 right-0 flex justify-center z-30 pointer-events-none">
+      <nav class="w-full max-w-[430px] h-16 bg-amoled border-t border-borderline px-2 flex items-center justify-around pointer-events-auto">
+        <button id="navCalendarBtn" class="flex flex-col items-center justify-center gap-1 text-white transition flex-1">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+          <span class="text-[11px] font-medium">캘린더</span>
+        </button>
+
+        <button id="navGoalsBtn" class="flex flex-col items-center justify-center gap-1 text-zinc-500 hover:text-zinc-300 transition flex-1">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4"/></svg>
+          <span class="text-[11px] font-medium">목표</span>
+        </button>
+
+        <button id="navDiaryBtn" class="flex flex-col items-center justify-center gap-1 text-zinc-500 hover:text-zinc-300 transition flex-1">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 20h9M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+          <span class="text-[11px] font-medium">일기</span>
+        </button>
+
+        <button id="navStatsBtn" class="flex flex-col items-center justify-center gap-1 text-zinc-500 hover:text-zinc-300 transition flex-1">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z"/><path stroke-linecap="round" stroke-linejoin="round" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z"/></svg>
+          <span class="text-[11px] font-medium">내역/통계</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- 바텀 시트 / 모달 컨테이너 (fixed inset-0 flex 중앙 정렬) -->
+    <div id="sheetContainer" class="hidden fixed inset-0 z-50 flex items-end justify-center">
+      <div id="sheetBackdrop" class="fixed inset-0 bg-slate-950/80 backdrop-enter"></div>
+      <div id="bottomSheet" class="relative w-full max-w-[430px] bg-surface border-t border-x border-borderline rounded-t-[28px] max-h-[90vh] flex flex-col sheet-enter z-10 shadow-2xl">
+        <div class="flex justify-center pt-3 pb-1 shrink-0 cursor-pointer" id="sheetHandle">
+          <div class="w-10 h-1 rounded-full bg-slate-600"></div>
+        </div>
+        <div id="sheetContent" class="px-5 pb-7 pt-2 overflow-y-auto no-scrollbar"></div>
+      </div>
+    </div>
+
+    <!-- 토스트 메시지 -->
+    <div class="fixed top-20 left-0 right-0 flex justify-center z-[60] pointer-events-none">
+      <div id="toast" class="hidden bg-surface border border-borderline text-white text-xs font-medium px-4 py-2 rounded-full shadow-xl whitespace-nowrap"></div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY='allblack_planner_data_v1',TODAY=new Date(),DAY_LABELS=['일','월','화','수','목','금','토'],PRESET_COLORS=['#3b82f6','#8b5cf6','#10b981','#f59e0b','#ef4444','#ec4899','#06b6d4'],PAYMENT_METHODS=['신용카드','체크카드','현금','계좌이체','간편결제'],CHART_COLORS=['#3b7cf6','#9b74f5','#68c9c2','#f7c85c','#f27884','#b0b8c1','#60a5fa','#a78bfa','#34d399','#fbbf24'];
+    let donutChartInstance=null;
+    const formatDate=dt=>`${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+    const SUMMARY_STYLE_KEY='allblack_planner_summary_style_v1';
+    const SUMMARY_STYLE_OPTIONS=[{id:'minimal',name:'미니멀 바',desc:'배경 없이 깔끔한 한 줄 요약'},{id:'hidden',name:'숨기기 (끄기)',desc:'상단 요약 카드를 화면에서 숨김'}];
+    const RECENT_COLORS_KEY='allblack_planner_recent_colors_v1';
+    function getRecentColors(){try{const raw=localStorage.getItem(RECENT_COLORS_KEY),arr=raw?JSON.parse(raw):[];return Array.isArray(arr)?arr.filter(c=>typeof c==='string'&&/^#[0-9a-fA-F]{6}$/.test(c)):[]}catch(e){return[]}}
+    function saveRecentColor(color){if(!color)return;const c=String(color).toLowerCase();if(!/^#[0-9a-fA-F]{6}$/.test(c))return;const list=[c,...getRecentColors().filter(x=>x.toLowerCase()!==c)].slice(0,6);try{localStorage.setItem(RECENT_COLORS_KEY,JSON.stringify(list))}catch(e){}}
+    function applySummaryStyle(id){const v=SUMMARY_STYLE_OPTIONS.some(s=>s.id===id)?id:'minimal',bar=document.getElementById('summaryCardBar');if(!bar)return;if(v==='hidden'){bar.className='hidden'}else{bar.className='mt-3 grid grid-cols-3 gap-2 px-1 py-1.5 border-t border-borderline transition-all';bar.querySelectorAll('.summary-item').forEach(el=>el.className='summary-item flex flex-col items-center')}try{localStorage.setItem(SUMMARY_STYLE_KEY,v)}catch(e){}}
+    function openSettingsSheet(){const cur=(()=>{try{const s=localStorage.getItem(SUMMARY_STYLE_KEY);return SUMMARY_STYLE_OPTIONS.some(x=>x.id===s)?s:'minimal'}catch(e){return'minimal'}})();sheetContent.innerHTML=`<div class="flex items-center justify-between mb-4"><h2 class="text-base font-bold text-white">설정</h2><button onclick="closeSheet()" class="p-1.5 rounded-full bg-elevated text-zinc-400 hover:text-white"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button></div><div class="text-xs font-semibold text-zinc-400 mb-2">상단 요약 카드 디자인</div><div class="space-y-2 mb-5">${SUMMARY_STYLE_OPTIONS.map(s=>{const a=cur===s.id;return`<button type="button" data-pick-summary="${s.id}" class="w-full flex items-center justify-between p-3.5 rounded-2xl border transition ${a?'bg-elevated border-white':'bg-surface border-borderline hover:border-slate-500'}"><div class="text-left"><div class="text-sm font-bold text-white">${s.name}</div><div class="text-[11px] text-zinc-400 mt-0.5">${s.desc}</div></div><span class="text-[11px] font-semibold ${a?'text-white':'text-zinc-500'}">${a?'선택됨':'선택'}</span></button>`}).join('')}</div><div class="text-xs font-semibold text-zinc-400 mb-2">데이터 백업 / 복원</div><div class="grid grid-cols-2 gap-2"><button type="button" id="exportDataBtn" class="py-3 px-3 rounded-2xl bg-elevated border border-borderline hover:border-slate-500 text-xs font-bold text-white active:scale-[0.98] transition">데이터 내보내기</button><button type="button" id="importDataBtn" class="py-3 px-3 rounded-2xl bg-surface border border-borderline hover:border-slate-500 text-xs font-bold text-zinc-200 active:scale-[0.98] transition">데이터 가져오기</button><input id="importDataFileInput" type="file" accept=".json,application/json" class="hidden"/></div><p class="text-[10px] text-zinc-500 mt-2">일정·가계부·목표·설정을 JSON 파일로 저장하거나 복원할 수 있습니다.</p>`;showSheet();sheetContent.querySelectorAll('[data-pick-summary]').forEach(btn=>btn.addEventListener('click',()=>{applySummaryStyle(btn.dataset.pickSummary);openSettingsSheet();showToast('상단 카드 디자인이 적용되었습니다.')}));document.getElementById('exportDataBtn').addEventListener('click',exportAllData);const ii=document.getElementById('importDataFileInput');document.getElementById('importDataBtn').addEventListener('click',()=>ii.click());ii.addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(f)importAllData(f);e.target.value=''})}
+    function exportAllData(){try{const p={version:1,exportedAt:new Date().toISOString(),summaryStyle:localStorage.getItem(SUMMARY_STYLE_KEY)||'minimal',data:state.data},blob=new Blob([JSON.stringify(p,null,2)],{type:'application/json;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`allblack_planner_backup_${formatDate(new Date())}.json`;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);showToast('백업 파일(.json)이 저장되었습니다.')}catch(err){console.error('내보내기 실패:',err);showToast('데이터 내보내기에 실패했습니다.')}}
+    function importAllData(file){const r=new FileReader();r.onload=()=>{try{const p=JSON.parse(String(r.result||'{}')),d=p&&p.data?p.data:p;if(!d||!d.events||!d.budgets||!d.categories){showToast('올바른 백업 파일이 아닙니다.');return}if(!d.goals)d.goals=[];if(!d.goalChecks)d.goalChecks={};if(!d.goalCategories)d.goalCategories=[];state.data=d;saveData();if(p.summaryStyle)applySummaryStyle(p.summaryStyle);refreshVisible();if(state.activeTab==='goals')renderGoalsTab();if(state.activeTab==='categories')renderCategoryManager(document.getElementById('categoryTabMount'));closeSheet();showToast('데이터가 성공적으로 복원되었습니다.')}catch(err){console.error('가져오기 실패:',err);showToast('파일을 읽는 중 오류가 발생했습니다.')}};r.readAsText(file,'utf-8')}
+    document.getElementById('openSettingsBtn').addEventListener('click',openSettingsSheet);
+    try{applySummaryStyle(localStorage.getItem(SUMMARY_STYLE_KEY)||'minimal')}catch(e){applySummaryStyle('minimal')}
+    const formatWon=n=>Number(n||0).toLocaleString('ko-KR');
+    const escapeHtml=s=>String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+    const getKoreanDateLabel=ds=>{const[y,m,d]=ds.split('-').map(Number);return`${m}월 ${d}일 (${DAY_LABELS[new Date(y,m-1,d).getDay()]})`};
+    const getDayOfWeek=ds=>{const[y,m,d]=ds.split('-').map(Number);return new Date(y,m-1,d).getDay()};
+
+    // =========================================================================
+    // 2. 데이터 로드 / 저장 / 상태 초기화
+    // =========================================================================
+    function getDefaultData() {
+      const ym = `${TODAY.getFullYear()}-${String(TODAY.getMonth() + 1).padStart(2, '0')}`;
+      return {
+        categories: {
+          expense: [
+            { id: 'c_exp_1', name: '식비', subs: ['외식', '배달', '장보기', '카페/간식'] },
+            { id: 'c_exp_2', name: '교통', subs: ['대중교통', '택시', '주유/주차'] },
+            { id: 'c_exp_3', name: '쇼핑', subs: ['의류', '생활용품', '전자기기'] },
+            { id: 'c_exp_4', name: '고정비', subs: ['통신비', '구독료', '공과금'] }
+          ],
+          income: [
+            { id: 'c_inc_1', name: '급여', subs: ['월급', '보너스'] },
+            { id: 'c_inc_2', name: '부수입', subs: ['용돈', '이자/배당', '중고거래'] }
+          ]
+        },
+        goalCategories: [
+          { id: 'gc_1', name: '건강', subs: ['수분', '유산소', '근력'] },
+          { id: 'gc_2', name: '자기계발', subs: ['외국어', '독서', '강의'] }
+        ],
+        events: [
+          { id: 'e_1', date: `${ym}-04`, title: '팀 송년 저녁 회식 모임', allDay: false, startTime: '18:30', endTime: '21:00', color: '#8b5cf6', memo: '강남역' },
+          { id: 'e_2', date: `${ym}-11`, title: '치과 정기 검진 및 스케일링', allDay: false, startTime: '14:00', endTime: '15:00', color: '#10b981', memo: '' },
+          { id: 'e_3', date: `${ym}-29`, title: '연말 가계부 정산 및 새해 계획 작성', allDay: true, startTime: '', endTime: '', color: '#3b82f6', memo: '' }
+        ],
+        budgets: [
+          { id: 'b_1', date: `${ym}-02`, type: 'expense', amount: 89000, mainCat: '식비', subCat: '장보기', payment: '신용카드', memo: '마트 장보기' },
+          { id: 'b_2', date: `${ym}-04`, type: 'expense', amount: 64000, mainCat: '식비', subCat: '외식', payment: '신용카드', memo: '회식비' },
+          { id: 'b_3', date: `${ym}-10`, type: 'income', amount: 3400000, mainCat: '급여', subCat: '월급', payment: '계좌이체', memo: '12월 급여' },
+          { id: 'b_4', date: `${ym}-15`, type: 'expense', amount: 55000, mainCat: '교통', subCat: '대중교통', payment: '체크카드', memo: '정기권 충전' },
+          { id: 'b_5', date: `${ym}-22`, type: 'income', amount: 180000, mainCat: '부수입', subCat: '중고거래', payment: '계좌이체', memo: '중고 판매' },
+          { id: 'b_6', date: `${ym}-29`, type: 'expense', amount: 17700, mainCat: '식비', subCat: '카페/간식', payment: '간편결제', memo: '커피 및 디저트' }
+        ],
+        goals: [
+          { id: 'g_1', title: '물 2L 마시기', mainCat: '건강', subCat: '수분', repeatType: 'daily', days: [0,1,2,3,4,5,6] },
+          { id: 'g_2', title: '러닝 30분', mainCat: '건강', subCat: '유산소', repeatType: 'days', days: [1,3,5] },
+          { id: 'g_3', title: '영어 단어 20개 암기', mainCat: '자기계발', subCat: '외국어', repeatType: 'daily', days: [0,1,2,3,4,5,6] }
+        ],
+        goalChecks: {
+          [`${ym}-29`]: ['g_1', 'g_3']
+        },
+        diaries: {}
+      };
+    }
+
+    function loadData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return getDefaultData();
+        const parsed = JSON.parse(raw);
+        if (!parsed.events || !parsed.budgets || !parsed.categories) return getDefaultData();
+        if (!parsed.goals) parsed.goals = [];
+        if (!parsed.goalChecks) parsed.goalChecks = {};
+        if (!parsed.diaries) parsed.diaries = {};
+        if (!parsed.goalCategories) {
+          parsed.goalCategories = [
+            { id: 'gc_1', name: '건강', subs: ['수분', '유산소', '근력'] },
+            { id: 'gc_2', name: '자기계발', subs: ['외국어', '독서', '강의'] }
+          ];
+        }
+        return parsed;
+      } catch (e) {
+        return getDefaultData();
+      }
+    }
+
+    function saveData() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data));
+      } catch (e) {
+        console.error('저장 실패:', e);
+      }
+    }
+
+    const firstDayOfMonth = new Date(TODAY.getFullYear(), TODAY.getMonth(), 1);
+    const lastDayOfMonth = new Date(TODAY.getFullYear(), TODAY.getMonth() + 1, 0);
+
+    const state = {
+      activeTab: 'calendar',
+      currentYear: TODAY.getFullYear(),
+      currentMonth: TODAY.getMonth(),
+      selectedDateStr: formatDate(TODAY),
+      statsPeriod: 'month',
+      statsYear: TODAY.getFullYear(),
+      statsMonth: TODAY.getMonth(),
+      statsStartDate: formatDate(firstDayOfMonth),
+      statsEndDate: formatDate(lastDayOfMonth),
+      statsChartType: 'expense',
+      statsSelectedCat: null,
+      statsListFilter: 'all',
+      goalStatsDetailOpen: false,
+      statsDetailOpen: false,
+      goalViewMode: 'category',
+      goalFilterDay: TODAY.getDay(),
+      catManageType: 'expense',
+      showEvents: true,
+      showBudget: true,
+      showGoals: true,
+      data: loadData()
+    };
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2000);
+    }
+
+    // =========================================================================
+    // 3. 공통 카드 UI 렌더러 (중복 제거)
+    // =========================================================================
+    function renderEventCard(ev, source = 'sheet') {
+      const timeText = ev.allDay ? '종일' : `${ev.startTime || ''}${ev.endTime ? ' ~ ' + ev.endTime : ''}`;
+      if (source === 'search') {
+        return `
+          <button type="button" onclick="jumpToDate('${ev.date}')" class="w-full text-left flex items-start justify-between bg-elevated border border-borderline rounded-2xl p-3 hover:border-slate-500 transition gap-2">
+            <div class="flex items-start gap-2.5 min-w-0">
+              <div class="w-1.5 h-8 rounded-full shrink-0 mt-0.5" style="background-color:${ev.color}"></div>
+              <div class="min-w-0">
+                <div class="text-sm font-medium text-white truncate">${escapeHtml(ev.title)}</div>
+                <div class="text-[11px] text-zinc-400 mt-0.5">${getKoreanDateLabel(ev.date)} · 일정</div>
+              </div>
+            </div>
+          </button>
+        `;
+      }
+      const isStats = source === 'stats';
+      const bgClass = isStats ? 'bg-surface p-3.5' : 'bg-elevated p-3';
+      const metaText = isStats ? `${getKoreanDateLabel(ev.date)} · ${timeText}` : timeText;
+      return `
+        <div class="flex items-start justify-between ${bgClass} border border-borderline rounded-2xl gap-2">
+          <div class="flex items-start gap-2.5 min-w-0">
+            <div class="w-1.5 h-8 rounded-full shrink-0 mt-0.5" style="background-color:${ev.color}"></div>
+            <div class="min-w-0">
+              <div class="text-sm font-medium text-white break-words">${escapeHtml(ev.title)}</div>
+              <div class="text-[11px] text-zinc-400 mt-0.5">${metaText}</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button onclick="openEventForm('${ev.date}', '${ev.id}')" class="text-zinc-400 hover:text-white p-1 text-[11px]">수정</button>
+            <button onclick="deleteEvent('${ev.id}', '${source}')" class="text-zinc-500 hover:text-red-400 p-1">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderBudgetCard(b, source = 'sheet') {
+      const isInc = b.type === 'income';
+      const catText = b.subCat ? `${b.mainCat} > ${b.subCat}` : b.mainCat;
+      const amountStr = `${isInc ? '+' : '-'}${formatWon(b.amount)}${source === 'stats' ? '원' : ''}`;
+      if (source === 'search') {
+        return `
+          <button type="button" onclick="jumpToDate('${b.date}')" class="w-full text-left flex items-center justify-between bg-elevated border border-borderline rounded-2xl p-3 hover:border-slate-500 transition gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-surface border border-borderline text-zinc-300">${escapeHtml(catText)}</span>
+                <span class="text-sm font-medium text-white truncate">${escapeHtml(b.memo || b.mainCat)}</span>
+              </div>
+              <div class="text-[11px] text-zinc-400 mt-0.5">${getKoreanDateLabel(b.date)} · ${escapeHtml(b.payment)}</div>
+            </div>
+            <span class="text-sm font-semibold tabular-nums shrink-0 ${isInc ? 'text-income' : 'text-expense'}">${amountStr}</span>
+          </button>
+        `;
+      }
+      const isStats = source === 'stats';
+      const bgClass = isStats ? 'bg-surface p-3.5' : 'bg-elevated p-3';
+      const badgeClass = isStats ? 'px-2 bg-elevated' : 'px-1.5 bg-surface';
+      const metaText = isStats ? `${getKoreanDateLabel(b.date)} · ${escapeHtml(b.payment)}` : escapeHtml(b.payment);
+      return `
+        <div class="flex items-center justify-between ${bgClass} border border-borderline rounded-2xl gap-2">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-[10px] ${badgeClass} py-0.5 rounded-md border border-borderline text-zinc-300">${escapeHtml(catText)}</span>
+              <span class="text-sm font-medium text-white break-words">${escapeHtml(b.memo || b.mainCat)}</span>
+            </div>
+            <div class="text-[11px] text-zinc-400 mt-1">${metaText}</div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span class="text-sm font-semibold tabular-nums ${isInc ? 'text-income' : 'text-expense'}">${amountStr}</span>
+            <button onclick="openBudgetForm('${b.date}', '${b.id}')" class="text-zinc-400 hover:text-white p-1 text-[11px]">수정</button>
+            <button onclick="deleteBudget('${b.id}', '${source}')" class="text-zinc-500 hover:text-red-400 p-1">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 4. 목표(루틴) 헬퍼 및 탭
+    // =========================================================================
+    function getGoalsForDate(dateStr) {
+      const dow = getDayOfWeek(dateStr);
+      return (state.data.goals || []).filter(g => {
+        if (g.createdAt && dateStr < g.createdAt) return false;
+        if (g.repeatType === 'daily') return true;
+        return Array.isArray(g.days) && g.days.includes(dow);
+      });
+    }
+
+    function getGoalProgressForDate(dateStr) {
+      const scheduled = getGoalsForDate(dateStr);
+      if (scheduled.length === 0) return { total: 0, done: 0, pct: null };
+      const checkedIds = state.data.goalChecks[dateStr] || [];
+      const done = scheduled.filter(g => checkedIds.includes(g.id)).length;
+      const pct = Math.round((done / scheduled.length) * 100);
+      return { total: scheduled.length, done, pct };
+    }
+
+    window.toggleGoalCheck = function(dateStr, goalId) {
+      if (!state.data.goalChecks[dateStr]) state.data.goalChecks[dateStr] = [];
+      const arr = state.data.goalChecks[dateStr];
+      const idx = arr.indexOf(goalId);
+      if (idx > -1) arr.splice(idx, 1);
+      else arr.push(goalId);
+      saveData();
+      refreshVisible();
+      openDateSheet(dateStr);
+    };
+
+    function renderGoalsTab() {
+      const mount = document.getElementById('goalsTabMount');
+      const byCatBtn = document.getElementById('goalViewByCatBtn');
+      const byDayBtn = document.getElementById('goalViewByDayBtn');
+      const dayBar = document.getElementById('goalDayFilterBar');
+      if (!mount) return;
+
+      const isByDay = state.goalViewMode === 'day';
+      if (byCatBtn && byDayBtn) {
+        byCatBtn.className = `py-2 rounded-xl text-xs font-semibold transition ${!isByDay ? 'bg-elevated text-white border border-borderline' : 'text-zinc-400 hover:text-white'}`;
+        byDayBtn.className = `py-2 rounded-xl text-xs font-semibold transition ${isByDay ? 'bg-elevated text-white border border-borderline' : 'text-zinc-400 hover:text-white'}`;
+      }
+
+      if (dayBar) {
+        dayBar.classList.toggle('hidden', !isByDay);
+        if (isByDay) {
+          dayBar.innerHTML = DAY_LABELS.map((lbl, idx) => {
+            const active = state.goalFilterDay === idx;
+            return `<button type="button" data-gday="${idx}" class="flex-1 py-2 rounded-xl text-xs font-semibold border transition ${active ? 'bg-white text-black border-white' : 'bg-surface text-zinc-400 border-borderline hover:text-white'}">${lbl}</button>`;
+          }).join('');
+          dayBar.querySelectorAll('[data-gday]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              state.goalFilterDay = Number(btn.dataset.gday);
+              renderGoalsTab();
+            });
+          });
+        }
+      }
+
+      const goals = state.data.goals || [];
+      if (goals.length === 0) {
+        mount.innerHTML = `<div class="py-12 text-center text-xs text-zinc-500 border border-dashed border-borderline rounded-2xl">등록된 목표가 없습니다.<br>우측 상단 [+ 목표 추가] 버튼을 눌러 시작해 보세요.</div>`;
+        return;
+      }
+
+      const renderGoalItem = (g) => {
+        const repText = g.repeatType === 'daily'
+          ? '매일'
+          : (g.days || []).map(d => DAY_LABELS[d]).join(', ') + '요일';
+        return `
+          <div data-goal-id="${g.id}" class="goal-drag-item flex items-center justify-between bg-elevated border border-borderline rounded-xl p-3 gap-2 transition select-none">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="goal-drag-handle text-zinc-500 hover:text-zinc-300 cursor-grab active:cursor-grabbing touch-none shrink-0 py-1 px-0.5" title="드래그하여 순서 변경">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  ${isByDay ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-surface border border-borderline text-zinc-300">${escapeHtml(g.mainCat)}</span>` : ''}
+                  ${g.subCat ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-surface border border-borderline text-zinc-400">${escapeHtml(g.subCat)}</span>` : ''}
+                  <span class="text-sm font-medium text-white break-words">${escapeHtml(g.title)}</span>
+                </div>
+                <div class="text-[11px] text-zinc-400 mt-0.5">반복: ${escapeHtml(repText)}</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button onclick="openGoalForm('${g.id}')" class="text-zinc-400 hover:text-white p-1 text-[11px]">수정</button>
+              <button onclick="deleteGoal('${g.id}')" class="text-zinc-500 hover:text-red-400 p-1">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+              </button>
+            </div>
+          </div>
+        `;
+      };
+
+      const bindGoalDragReorder = () => {
+        let draggingEl = null;
+        let dragGoalId = null;
+
+        const clearDropHints = () => {
+          mount.querySelectorAll('.goal-drag-item').forEach(el => {
+            el.classList.remove('opacity-40', 'border-blue-400', 'ring-1', 'ring-blue-400');
+          });
+        };
+
+        mount.querySelectorAll('.goal-drag-handle').forEach(handle => {
+          handle.addEventListener('pointerdown', (e) => {
+            if (e.button !== undefined && e.button !== 0) return;
+            const item = handle.closest('.goal-drag-item');
+            if (!item) return;
+            draggingEl = item;
+            dragGoalId = item.dataset.goalId;
+            item.classList.add('opacity-40');
+            if (handle.setPointerCapture) {
+              try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+            }
+          });
+        });
+
+        mount.onpointermove = (e) => {
+          if (!draggingEl) return;
+          const target = document.elementFromPoint(e.clientX, e.clientY);
+          const overItem = target ? target.closest('.goal-drag-item') : null;
+          mount.querySelectorAll('.goal-drag-item').forEach(el => {
+            el.classList.remove('border-blue-400', 'ring-1', 'ring-blue-400');
+          });
+          if (overItem && overItem !== draggingEl) {
+            overItem.classList.add('border-blue-400', 'ring-1', 'ring-blue-400');
+          }
+        };
+
+        const endDrag = (e) => {
+          if (!draggingEl) return;
+          const target = document.elementFromPoint(e.clientX, e.clientY);
+          const overItem = target ? target.closest('.goal-drag-item') : null;
+          const fromId = dragGoalId;
+          const toId = overItem ? overItem.dataset.goalId : null;
+          clearDropHints();
+          draggingEl = null;
+          dragGoalId = null;
+
+          if (fromId && toId && fromId !== toId) {
+            const arr = state.data.goals;
+            const fromIdx = arr.findIndex(g => g.id === fromId);
+            const toIdx = arr.findIndex(g => g.id === toId);
+            if (fromIdx > -1 && toIdx > -1) {
+              const [moved] = arr.splice(fromIdx, 1);
+              arr.splice(toIdx, 0, moved);
+              saveData();
+              renderGoalsTab();
+              showToast('목표 순서가 변경되었습니다.');
+            }
+          }
+        };
+
+        mount.onpointerup = endDrag;
+        mount.onpointercancel = () => {
+          clearDropHints();
+          draggingEl = null;
+          dragGoalId = null;
+        };
+      };
+
+      if (isByDay) {
+        const dayGoals = goals.filter(g => g.repeatType === 'daily' || (Array.isArray(g.days) && g.days.includes(state.goalFilterDay)));
+        if (dayGoals.length === 0) {
+          mount.innerHTML = `<div class="py-10 text-center text-xs text-zinc-500 border border-dashed border-borderline rounded-2xl">${DAY_LABELS[state.goalFilterDay]}요일에 예정된 목표가 없습니다.</div>`;
+          return;
+        }
+        mount.innerHTML = `
+          <div class="bg-surface border border-borderline rounded-2xl p-3.5 space-y-2.5">
+            <div class="text-xs font-bold text-zinc-300 flex items-center justify-between">
+              <span>${DAY_LABELS[state.goalFilterDay]}요일 목표</span>
+              <span class="text-[11px] font-normal text-zinc-500">${dayGoals.length}개</span>
+            </div>
+            <div class="space-y-2">${dayGoals.map(renderGoalItem).join('')}</div>
+          </div>
+        `;
+        bindGoalDragReorder();
+        return;
+      }
+
+      const grouped = {};
+      goals.forEach(g => {
+        const key = g.mainCat || '기타';
+        if (!grouped[key]) grouped[key] = [];
+        grouped[key].push(g);
+      });
+
+      const catOrder = (state.data.goalCategories || []).map(c => c.name);
+      const sortedGroupEntries = Object.entries(grouped).sort((a, b) => {
+        const ia = catOrder.indexOf(a[0]);
+        const ib = catOrder.indexOf(b[0]);
+        if (ia === -1 && ib === -1) return 0;
+        if (ia === -1) return 1;
+        if (ib === -1) return -1;
+        return ia - ib;
+      });
+
+      mount.innerHTML = sortedGroupEntries.map(([mainCat, items]) => `
+        <div data-gcat-name="${escapeHtml(mainCat)}" class="goal-cat-drag-card bg-surface border border-borderline rounded-2xl p-3.5 space-y-2.5 transition">
+          <div class="text-xs font-bold text-zinc-300 flex items-center justify-between">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <div class="goal-cat-drag-handle text-zinc-500 hover:text-zinc-300 cursor-grab active:cursor-grabbing touch-none shrink-0 py-0.5 px-0.5" title="드래그하여 대분류 순서 변경">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>
+              </div>
+              <span class="truncate">${escapeHtml(mainCat)}</span>
+            </div>
+            <span class="text-[11px] font-normal text-zinc-500 shrink-0">${items.length}개</span>
+          </div>
+          <div class="space-y-2">
+            ${items.map(renderGoalItem).join('')}
+          </div>
+        </div>
+      `).join('');
+
+      const bindGoalCatDragReorder = () => {
+        let draggingCard = null;
+        let dragCatName = null;
+
+        const clearCatHints = () => {
+          mount.querySelectorAll('.goal-cat-drag-card').forEach(el => {
+            el.classList.remove('opacity-40', 'border-blue-400', 'ring-1', 'ring-blue-400');
+          });
+        };
+
+        mount.querySelectorAll('.goal-cat-drag-handle').forEach(handle => {
+          handle.addEventListener('pointerdown', (e) => {
+            if (e.button !== undefined && e.button !== 0) return;
+            e.stopPropagation();
+            const card = handle.closest('.goal-cat-drag-card');
+            if (!card) return;
+            draggingCard = card;
+            dragCatName = card.dataset.gcatName;
+            card.classList.add('opacity-40');
+            if (handle.setPointerCapture) {
+              try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+            }
+          });
+        });
+
+        mount.addEventListener('pointermove', (e) => {
+          if (!draggingCard) return;
+          const target = document.elementFromPoint(e.clientX, e.clientY);
+          const overCard = target ? target.closest('.goal-cat-drag-card') : null;
+          mount.querySelectorAll('.goal-cat-drag-card').forEach(el => {
+            el.classList.remove('border-blue-400', 'ring-1', 'ring-blue-400');
+          });
+          if (overCard && overCard !== draggingCard) {
+            overCard.classList.add('border-blue-400', 'ring-1', 'ring-blue-400');
+          }
+        });
+
+        const endCatDrag = (e) => {
+          if (!draggingCard) return;
+          const target = document.elementFromPoint(e.clientX, e.clientY);
+          const overCard = target ? target.closest('.goal-cat-drag-card') : null;
+          const fromName = dragCatName;
+          const toName = overCard ? overCard.dataset.gcatName : null;
+          clearCatHints();
+          draggingCard = null;
+          dragCatName = null;
+
+          if (fromName && toName && fromName !== toName) {
+            if (!state.data.goalCategories) state.data.goalCategories = [];
+            const arr = state.data.goalCategories;
+            if (!arr.some(c => c.name === fromName)) arr.push({ id: 'gc_' + Date.now() + '_f', name: fromName, subs: [] });
+            if (!arr.some(c => c.name === toName)) arr.push({ id: 'gc_' + Date.now() + '_t', name: toName, subs: [] });
+            const fromIdx = arr.findIndex(c => c.name === fromName);
+            const toIdx = arr.findIndex(c => c.name === toName);
+            if (fromIdx > -1 && toIdx > -1) {
+              const [moved] = arr.splice(fromIdx, 1);
+              arr.splice(toIdx, 0, moved);
+              saveData();
+              renderGoalsTab();
+              showToast('목표 대분류 순서가 변경되었습니다.');
+            }
+          }
+        };
+
+        mount.addEventListener('pointerup', endCatDrag);
+        mount.addEventListener('pointercancel', () => {
+          clearCatHints();
+          draggingCard = null;
+          dragCatName = null;
+        });
+      };
+
+      bindGoalDragReorder();
+      bindGoalCatDragReorder();
+    }
+
+    function renderDiaryTab() {
+      const mount = document.getElementById('diaryTabMount');
+      if (!mount) return;
+      const diaries = state.data.diaries || {};
+      const entries = Object.entries(diaries)
+        .filter(([, d]) => d && d.content && d.content.trim())
+        .sort((a, b) => b[0].localeCompare(a[0]));
+
+      if (entries.length === 0) {
+        mount.innerHTML = `<div class="py-12 text-center text-xs text-zinc-500 border border-dashed border-borderline rounded-2xl">작성된 일기가 없습니다.<br>우측 상단 [+ 오늘 일기] 버튼을 눌러 첫 일기를 기록해 보세요.</div>`;
+        return;
+      }
+
+      mount.innerHTML = entries.map(([dateStr, diary]) => `
+        <button type="button" onclick="openDiaryForm('${dateStr}')" class="w-full text-left bg-surface border border-borderline hover:border-amber-400/50 rounded-2xl p-4 space-y-2 transition active:scale-[0.99]">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-amber-400">${getKoreanDateLabel(dateStr)}</span>
+            ${diary.updatedAt ? `<span class="text-[10px] text-zinc-500">${escapeHtml(diary.updatedAt)}</span>` : ''}
+          </div>
+          <p class="text-xs text-zinc-200 whitespace-pre-wrap leading-relaxed">${escapeHtml(diary.content)}</p>
+        </button>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 5. 바텀 시트 제어 & 검색
+    // =========================================================================
+    const sheetContainer = document.getElementById('sheetContainer');
+    const sheetBackdrop = document.getElementById('sheetBackdrop');
+    const sheetContent = document.getElementById('sheetContent');
+    const sheetHandle = document.getElementById('sheetHandle');
+
+    function showSheet() { sheetContainer.classList.remove('hidden'); }
+    function closeSheet() { sheetContainer.classList.add('hidden'); }
+
+    sheetBackdrop.addEventListener('click', closeSheet);
+    sheetHandle.addEventListener('click', closeSheet);
+
+    window.openSearchSheet = function() {
+      let searchScope = 'all'; // 'all' | 'event' | 'budget' | 'diary'
+
+      sheetContent.innerHTML = `
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-bold text-white">통합 검색</h2>
+          <button onclick="closeSheet()" class="p-1.5 rounded-full bg-elevated text-zinc-400 hover:text-white">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="relative mb-3">
+          <input id="globalSearchInput" type="text" placeholder="일정, 가계부, 일기 내용 검색..." class="w-full bg-amoled border border-borderline rounded-2xl pl-4 pr-10 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-slate-500" autofocus />
+          <button id="clearSearchBtn" type="button" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white text-xs">지우기</button>
+        </div>
+        <div id="searchScopeTabs" class="grid grid-cols-4 gap-1 bg-amoled p-1 rounded-xl border border-borderline mb-4 text-[11px]">
+          <button type="button" data-scope="all" class="search-scope-btn py-1.5 rounded-lg bg-elevated text-white font-semibold border border-borderline transition">전체</button>
+          <button type="button" data-scope="event" class="search-scope-btn py-1.5 rounded-lg text-zinc-400 hover:text-white font-semibold transition">일정</button>
+          <button type="button" data-scope="budget" class="search-scope-btn py-1.5 rounded-lg text-zinc-400 hover:text-white font-semibold transition">가계부</button>
+          <button type="button" data-scope="diary" class="search-scope-btn py-1.5 rounded-lg text-zinc-400 hover:text-white font-semibold transition">일기</button>
+        </div>
+        <div id="searchResultsContainer" class="space-y-2 max-h-[55vh] overflow-y-auto no-scrollbar">
+          <div class="py-8 text-center text-xs text-zinc-500">검색어를 입력하면 일정, 가계부, 일기를 바로 찾아드립니다.</div>
+        </div>
+      `;
+      showSheet();
+
+      const input = document.getElementById('globalSearchInput');
+      const clearBtn = document.getElementById('clearSearchBtn');
+      const resultsEl = document.getElementById('searchResultsContainer');
+      const scopeBtns = sheetContent.querySelectorAll('.search-scope-btn');
+
+      function updateScopeTabs() {
+        scopeBtns.forEach(btn => {
+          const active = btn.dataset.scope === searchScope;
+          btn.className = `search-scope-btn py-1.5 rounded-lg font-semibold transition ${active ? 'bg-elevated text-white border border-borderline' : 'text-zinc-400 hover:text-white'}`;
+        });
+      }
+
+      function renderDiarySearchCard(dateStr, diary) {
+        return `
+          <button type="button" onclick="jumpToDate('${dateStr}')" class="w-full text-left flex items-start justify-between bg-elevated border border-borderline rounded-2xl p-3 hover:border-amber-400/50 transition gap-2">
+            <div class="flex items-start gap-2.5 min-w-0">
+              <div class="w-1.5 h-8 rounded-full shrink-0 mt-0.5 bg-amber-400"></div>
+              <div class="min-w-0">
+                <div class="text-xs font-medium text-zinc-100 line-clamp-2 whitespace-pre-wrap">${escapeHtml(diary.content)}</div>
+                <div class="text-[11px] text-zinc-400 mt-1">${getKoreanDateLabel(dateStr)} · 일기</div>
+              </div>
+            </div>
+          </button>
+        `;
+      }
+
+      function runSearch() {
+        const q = input.value.trim().toLowerCase();
+        clearBtn.classList.toggle('hidden', !q);
+        if (!q) {
+          resultsEl.innerHTML = `<div class="py-8 text-center text-xs text-zinc-500">검색어를 입력하면 일정, 가계부, 일기를 바로 찾아드립니다.</div>`;
+          return;
+        }
+
+        const combined = [];
+
+        if (searchScope === 'all' || searchScope === 'event') {
+          state.data.events
+            .filter(e => (e.title || '').toLowerCase().includes(q) || (e.memo || '').toLowerCase().includes(q))
+            .forEach(e => combined.push({ kind: 'event', date: e.date, data: e }));
+        }
+
+        if (searchScope === 'all' || searchScope === 'budget') {
+          state.data.budgets
+            .filter(b =>
+              (b.mainCat || '').toLowerCase().includes(q) ||
+              (b.subCat || '').toLowerCase().includes(q) ||
+              (b.memo || '').toLowerCase().includes(q) ||
+              (b.payment || '').toLowerCase().includes(q)
+            )
+            .forEach(b => combined.push({ kind: 'budget', date: b.date, data: b }));
+        }
+
+        if (searchScope === 'all' || searchScope === 'diary') {
+          const diaries = state.data.diaries || {};
+          Object.entries(diaries).forEach(([dateStr, d]) => {
+            if (d && (d.content || '').toLowerCase().includes(q)) {
+              combined.push({ kind: 'diary', date: dateStr, data: d });
+            }
+          });
+        }
+
+        combined.sort((a, b) => b.date.localeCompare(a.date));
+
+        if (combined.length === 0) {
+          resultsEl.innerHTML = `<div class="py-8 text-center text-xs text-zinc-500">일치하는 검색 결과가 없습니다.</div>`;
+          return;
+        }
+
+        resultsEl.innerHTML = combined.map(item => {
+          if (item.kind === 'event') return renderEventCard(item.data, 'search');
+          if (item.kind === 'budget') return renderBudgetCard(item.data, 'search');
+          return renderDiarySearchCard(item.date, item.data);
+        }).join('');
+      }
+
+      scopeBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          searchScope = btn.dataset.scope;
+          updateScopeTabs();
+          runSearch();
+        });
+      });
+
+      input.addEventListener('input', runSearch);
+      clearBtn.addEventListener('click', () => { input.value = ''; input.focus(); runSearch(); });
+    };
+
+    window.jumpToDate = function(dateStr) {
+      const [y, m] = dateStr.split('-').map(Number);
+      state.currentYear = y;
+      state.currentMonth = m - 1;
+      state.selectedDateStr = dateStr;
+      switchTab('calendar');
+      openDateSheet(dateStr);
+    };
+
+    // =========================================================================
+    // 6. 캘린더 렌더링 및 드래그 선택
+    // =========================================================================
+    function getEventsForDate(dateStr) {
+      return state.data.events.filter(e => {
+        const start = e.date;
+        const end = e.endDate || e.date;
+        return dateStr >= start && dateStr <= end;
+      });
+    }
+
+    const dragState = { active: false, startDate: null, currentDate: null, moved: false };
+
+    function clearDragSelectionUI() {
+      document.querySelectorAll('#calendarGrid .cal-cell-selected').forEach(el => {
+        el.classList.remove('cal-cell-selected');
+      });
+    }
+
+    function updateDragSelectionUI() {
+      clearDragSelectionUI();
+      if (!dragState.startDate || !dragState.currentDate) return;
+      const s = dragState.startDate < dragState.currentDate ? dragState.startDate : dragState.currentDate;
+      const e = dragState.startDate < dragState.currentDate ? dragState.currentDate : dragState.startDate;
+      document.querySelectorAll('#calendarGrid [data-date]').forEach(el => {
+        const d = el.dataset.date;
+        if (d >= s && d <= e) el.classList.add('cal-cell-selected');
+      });
+    }
+
+    function finishDragSelection() {
+      if (!dragState.active) return;
+      const { startDate: s, currentDate: c, moved } = dragState;
+      dragState.active = false;
+      dragState.startDate = null;
+      dragState.currentDate = null;
+      dragState.moved = false;
+      clearDragSelectionUI();
+
+      if (!s) return;
+      if (moved && c && s !== c) {
+        const startDate = s < c ? s : c;
+        const endDate = s < c ? c : s;
+        openEventForm(startDate, null, endDate);
+      } else {
+        openDateSheet(s);
+      }
+    }
+
+    document.addEventListener('pointerup', finishDragSelection);
+    document.addEventListener('pointercancel', () => {
+      if (!dragState.active) return;
+      dragState.active = false;
+      dragState.startDate = null;
+      dragState.currentDate = null;
+      dragState.moved = false;
+      clearDragSelectionUI();
+    });
+
+    function renderHeaderAndSummary() {
+      const label = document.getElementById('currentMonthLabel');
+      if (label) label.textContent = `${state.currentYear}년 ${state.currentMonth + 1}월`;
+
+      const ymPrefix = `${state.currentYear}-${String(state.currentMonth + 1).padStart(2, '0')}`;
+      let totalInc = 0, totalExp = 0;
+      state.data.budgets.forEach(b => {
+        if (b.date.startsWith(ymPrefix)) {
+          if (b.type === 'income') totalInc += b.amount;
+          if (b.type === 'expense') totalExp += b.amount;
+        }
+      });
+      const net = totalInc - totalExp;
+      document.getElementById('summaryIncome').textContent = formatWon(totalInc);
+      document.getElementById('summaryExpense').textContent = formatWon(totalExp);
+      const totalEl = document.getElementById('summaryTotal');
+      totalEl.textContent = (net > 0 ? '+' : '') + formatWon(net);
+      totalEl.className = `text-sm font-semibold mt-0.5 tabular-nums ${net > 0 ? 'text-emerald-400' : 'text-white'}`;
+    }
+
+    function renderCalendar() {
+      const grid = document.getElementById('calendarGrid');
+      if (!grid) return;
+
+      const year = state.currentYear;
+      const month = state.currentMonth;
+      const startDow = new Date(year, month, 1).getDay();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const prevMonthLastDate = new Date(year, month, 0).getDate();
+      const todayStr = formatDate(TODAY);
+
+      const cells = [];
+      for (let i = startDow - 1; i >= 0; i--) {
+        const dt = new Date(year, month - 1, prevMonthLastDate - i);
+        cells.push({ dateStr: formatDate(dt), day: prevMonthLastDate - i, isCurrentMonth: false, dow: dt.getDay() });
+      }
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dt = new Date(year, month, d);
+        cells.push({ dateStr: formatDate(dt), day: d, isCurrentMonth: true, dow: dt.getDay() });
+      }
+      const remaining = (7 - (cells.length % 7)) % 7;
+      for (let d = 1; d <= remaining; d++) {
+        const dt = new Date(year, month + 1, d);
+        cells.push({ dateStr: formatDate(dt), day: d, isCurrentMonth: false, dow: dt.getDay() });
+      }
+
+      grid.innerHTML = cells.map(cell => {
+        const isToday = cell.dateStr === todayStr;
+        const dayEvents = getEventsForDate(cell.dateStr);
+        const dayBudgets = state.data.budgets.filter(b => b.date === cell.dateStr);
+        let inc = 0, exp = 0;
+        dayBudgets.forEach(b => {
+          if (b.type === 'income') inc += b.amount;
+          if (b.type === 'expense') exp += b.amount;
+        });
+
+        const goalProg = getGoalProgressForDate(cell.dateStr);
+        const goalBadge = (state.showGoals && goalProg.pct !== null)
+          ? `<span class="text-[8px] font-bold px-1 py-0.5 rounded ${goalProg.pct === 100 ? 'bg-emerald-500/20 text-emerald-400' : 'bg-elevated text-zinc-400'} tabular-nums">${goalProg.pct}%</span>`
+          : '';
+        const hasDiary = !!(state.data.diaries && state.data.diaries[cell.dateStr] && state.data.diaries[cell.dateStr].content);
+        const diaryDot = hasDiary ? `<span class="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block shrink-0" title="일기 있음"></span>` : '';
+
+        const dayColor = !cell.isCurrentMonth
+          ? 'text-slate-600'
+          : cell.dow === 0 ? 'text-red-400' : cell.dow === 6 ? 'text-blue-400' : 'text-zinc-200';
+
+        const evBadges = !state.showEvents ? '' : dayEvents.slice(0, 3).map(ev => {
+          const evStart = ev.date;
+          const evEnd = ev.endDate || ev.date;
+          if (evStart === evEnd) {
+            return `<div class="text-[9px] leading-tight px-1 pt-0.5 pb-0.5 rounded text-white break-words" style="background-color:${ev.color}33; border-left:2px solid ${ev.color}"><span class="line-clamp-2">${escapeHtml(ev.title)}</span></div>`;
+          }
+          const isStart = cell.dateStr === evStart;
+          const isEnd = cell.dateStr === evEnd;
+          const isWeekStart = cell.dow === 0;
+          const showTitle = isStart || isWeekStart;
+          const roundLeft = isStart || isWeekStart ? 'rounded-l-md' : '';
+          const roundRight = isEnd || cell.dow === 6 ? 'rounded-r-md' : '';
+          const marginClass = `${isStart ? '' : '-ml-1'} ${isEnd ? '' : '-mr-1'}`;
+          const borderLeft = isStart ? `border-left:2px solid ${ev.color};` : '';
+          const textWrapClass = showTitle ? 'relative z-10 overflow-visible whitespace-nowrap' : 'overflow-hidden whitespace-nowrap';
+          let spanDays = 1;
+          if (showTitle) {
+            const [ey, em, ed] = evEnd.split('-').map(Number);
+            const [cy, cm, cd] = cell.dateStr.split('-').map(Number);
+            const diffDays = Math.round((new Date(ey, em - 1, ed) - new Date(cy, cm - 1, cd)) / 86400000) + 1;
+            spanDays = Math.max(1, Math.min(diffDays, 7 - cell.dow));
+          }
+          return `<div class="h-[16px] flex items-center text-[9px] leading-none px-1 text-white ${textWrapClass} ${roundLeft} ${roundRight} ${marginClass}" style="background-color:${ev.color}44; ${borderLeft}">${showTitle ? `<span class="relative z-10 block shrink-0 text-center" style="width:${spanDays * 100}%">${escapeHtml(ev.title)}</span>` : '&nbsp;'}</div>`;
+        }).join('');
+
+        return `
+          <div role="button" tabindex="0" data-date="${cell.dateStr}" class="cal-cell min-h-[96px] p-1 border-b border-r border-borderline/60 flex flex-col justify-between text-left hover:bg-surface active:bg-elevated transition select-none cursor-pointer ${cell.isCurrentMonth ? '' : 'opacity-40'}">
+            <div class="w-full space-y-0.5 pointer-events-none">
+              <div class="flex items-center justify-between">
+                <span class="flex items-center gap-1">
+                  <span class="text-[11px] font-semibold leading-none ${isToday ? 'bg-white text-black px-1.5 py-0.5 rounded-full' : dayColor}">${cell.day}</span>
+                  ${diaryDot}
+                </span>
+                ${goalBadge}
+              </div>
+              <div class="space-y-0.5 mt-0.5">${evBadges}</div>
+            </div>
+            <div class="w-full text-[9px] leading-tight text-right tabular-nums space-y-0.5 mt-1 pointer-events-none">
+              ${state.showBudget && inc > 0 ? `<div class="text-income font-medium truncate">+${formatWon(inc)}</div>` : ''}
+              ${state.showBudget && exp > 0 ? `<div class="text-expense font-medium truncate">-${formatWon(exp)}</div>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      let isDragging = false;
+      let dragStartDate = null;
+      let dragCurrentDate = null;
+      let dragMoved = false;
+      let skipNextClick = false;
+
+      const clearDragUI = () => {
+        grid.querySelectorAll('.cal-cell-selected').forEach(el => el.classList.remove('cal-cell-selected'));
+      };
+      const updateDragUI = () => {
+        clearDragUI();
+        if (!dragStartDate || !dragCurrentDate) return;
+        const s = dragStartDate < dragCurrentDate ? dragStartDate : dragCurrentDate;
+        const e = dragStartDate < dragCurrentDate ? dragCurrentDate : dragStartDate;
+        grid.querySelectorAll('[data-date]').forEach(el => {
+          const d = el.dataset.date;
+          if (d >= s && d <= e) el.classList.add('cal-cell-selected');
+        });
+      };
+
+      const startDrag = (dateStr) => {
+        isDragging = true;
+        dragStartDate = dateStr;
+        dragCurrentDate = dateStr;
+        dragMoved = false;
+      };
+      const moveDrag = (dateStr) => {
+        if (!isDragging || !dateStr || dateStr === dragCurrentDate) return;
+        dragCurrentDate = dateStr;
+        dragMoved = true;
+        updateDragUI();
+      };
+      const endDrag = () => {
+        if (!isDragging) return;
+        const s = dragStartDate, c = dragCurrentDate, moved = dragMoved;
+        isDragging = false;
+        dragStartDate = null;
+        dragCurrentDate = null;
+        dragMoved = false;
+        clearDragUI();
+        if (moved && s && c && s !== c) {
+          skipNextClick = true;
+          const startDate = s < c ? s : c;
+          const endDate = s < c ? c : s;
+          openEventForm(startDate, null, endDate);
+        }
+      };
+
+      grid.onclick = (e) => {
+        if (skipNextClick) { skipNextClick = false; return; }
+        const cell = e.target.closest('.cal-cell');
+        if (cell && cell.dataset.date) openDateSheet(cell.dataset.date);
+      };
+
+      grid.onmousedown = (e) => {
+        if (e.button !== 0) return;
+        const cell = e.target.closest('.cal-cell');
+        if (cell && cell.dataset.date) startDrag(cell.dataset.date);
+      };
+      grid.onmousemove = (e) => {
+        if (!isDragging) return;
+        const cell = e.target.closest('.cal-cell');
+        if (cell && cell.dataset.date) moveDrag(cell.dataset.date);
+      };
+      window.onmouseup = endDrag;
+
+      grid.ontouchstart = (e) => {
+        const cell = e.target.closest('.cal-cell');
+        if (cell && cell.dataset.date) startDrag(cell.dataset.date);
+      };
+      grid.ontouchmove = (e) => {
+        if (!isDragging || !e.touches || !e.touches[0]) return;
+        const el = document.elementFromPoint(e.touches[0].clientX, e.touches[0].clientY);
+        const cell = el ? el.closest('.cal-cell') : null;
+        if (cell && cell.dataset.date && cell.dataset.date !== dragStartDate) {
+          e.preventDefault();
+          moveDrag(cell.dataset.date);
+        }
+      };
+      grid.ontouchend = endDrag;
+      grid.ontouchcancel = () => { isDragging = false; dragMoved = false; clearDragUI(); };
+    }
+
+    // =========================================================================
+    // 7. 날짜 선택 시트 & 입력 폼 (목표 / 일정 / 가계부)
+    // =========================================================================
+    window.openDateSheet = function(dateStr) {
+      state.selectedDateStr = dateStr;
+      const dayEvents = getEventsForDate(dateStr);
+      const dayBudgets = state.data.budgets.filter(b => b.date === dateStr);
+      const totalCount = dayEvents.length + dayBudgets.length;
+
+      const scheduledGoals = getGoalsForDate(dateStr);
+      const checkedIds = state.data.goalChecks[dateStr] || [];
+      const goalProg = getGoalProgressForDate(dateStr);
+      const diary = (state.data.diaries && state.data.diaries[dateStr]) || null;
+
+      let goalsSectionHtml = '';
+      if (scheduledGoals.length > 0) {
+        goalsSectionHtml = `
+          <div class="mb-5">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-semibold text-zinc-400">오늘의 목표 (${goalProg.done}/${goalProg.total})</span>
+              <span class="text-xs font-bold tabular-nums ${goalProg.pct === 100 ? 'text-emerald-400' : 'text-white'}">${goalProg.pct}% 달성</span>
+            </div>
+            <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mb-2.5">
+              <div class="h-full bg-emerald-400 transition-all" style="width:${goalProg.pct}%"></div>
+            </div>
+            <div class="space-y-1.5">
+              ${scheduledGoals.map(g => {
+                const done = checkedIds.includes(g.id);
+                return `
+                  <button type="button" onclick="toggleGoalCheck('${dateStr}', '${g.id}')" class="w-full flex items-center justify-between p-2.5 rounded-xl border transition ${done ? 'bg-emerald-500/10 border-emerald-500/40' : 'bg-elevated border-borderline hover:border-slate-500'}">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <span class="w-5 h-5 rounded-full flex items-center justify-center border shrink-0 ${done ? 'bg-emerald-400 border-emerald-400 text-black' : 'border-slate-500'}">
+                        ${done ? `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>` : ''}
+                      </span>
+                      <div class="text-left min-w-0">
+                        <div class="text-xs font-medium ${done ? 'text-emerald-300 line-through' : 'text-white'} truncate">${escapeHtml(g.title)}</div>
+                        <div class="text-[10px] text-zinc-400">${escapeHtml(g.mainCat)}${g.subCat ? ' > ' + escapeHtml(g.subCat) : ''}</div>
+                      </div>
+                    </div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      const listHtml = totalCount === 0
+        ? `<div class="py-8 text-center text-xs text-zinc-500 border border-dashed border-borderline rounded-2xl">이 날에 기록된 내역이 없습니다.</div>`
+        : `<div class="space-y-2">${dayEvents.map(ev => renderEventCard(ev, 'sheet')).join('')}${dayBudgets.map(b => renderBudgetCard(b, 'sheet')).join('')}</div>`;
+
+      const diarySectionHtml = diary && diary.content
+        ? `
+          <div class="mb-5">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-semibold text-zinc-400">오늘의 일기</span>
+              <button type="button" onclick="openDiaryForm('${dateStr}')" class="text-[11px] text-amber-400 hover:underline">수정</button>
+            </div>
+            <button type="button" onclick="openDiaryForm('${dateStr}')" class="w-full text-left bg-elevated border border-borderline hover:border-amber-400/50 rounded-2xl p-3.5 transition">
+              ${diary.updatedAt ? `<div class="text-[10px] text-zinc-500 mb-1">${escapeHtml(diary.updatedAt)}</div>` : ''}
+              <p class="text-xs text-zinc-200 whitespace-pre-wrap leading-relaxed line-clamp-2">${escapeHtml(diary.content)}</p>
+            </button>
+          </div>
+        `
+        : '';
+
+      sheetContent.innerHTML = `
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-lg font-bold text-white">${getKoreanDateLabel(dateStr)}</h2>
+          <button onclick="closeSheet()" class="p-1.5 rounded-full bg-elevated text-zinc-400 hover:text-white">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 mb-5">
+          <button onclick="openEventForm('${dateStr}')" class="flex flex-col items-center justify-center gap-1.5 py-3.5 rounded-2xl bg-elevated border border-borderline hover:border-slate-500 active:scale-[0.98] transition">
+            <span class="text-blue-400">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18M12 14v4M10 16h4"/></svg>
+            </span>
+            <span class="text-xs font-bold text-white">일정 추가</span>
+          </button>
+          <button onclick="openBudgetForm('${dateStr}')" class="flex flex-col items-center justify-center gap-1.5 py-3.5 rounded-2xl bg-elevated border border-borderline hover:border-slate-500 active:scale-[0.98] transition">
+            <span class="text-emerald-400">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 7v10M9.5 9.5h4a1.5 1.5 0 010 3h-3a1.5 1.5 0 000 3h4"/></svg>
+            </span>
+            <span class="text-xs font-bold text-white">가계부 기록</span>
+          </button>
+          <button onclick="openDiaryForm('${dateStr}')" class="flex flex-col items-center justify-center gap-1.5 py-3.5 rounded-2xl bg-elevated border border-borderline hover:border-slate-500 active:scale-[0.98] transition">
+            <span class="text-amber-400">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 20h9M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+            </span>
+            <span class="text-xs font-bold text-white">${diary && diary.content ? '일기 보기' : '일기 쓰기'}</span>
+          </button>
+        </div>
+
+        ${diarySectionHtml}
+        ${goalsSectionHtml}
+
+        <div class="text-xs font-semibold text-zinc-400 mb-2">이 날의 기록 (${totalCount})</div>
+        ${listHtml}
+      `;
+      showSheet();
+    };
+
+    window.openDiaryForm = function(dateStr) {
+      if (!state.data.diaries) state.data.diaries = {};
+      const existing = state.data.diaries[dateStr] || null;
+
+      sheetContent.innerHTML = `
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-base font-bold text-white">${getKoreanDateLabel(dateStr)} 일기</h2>
+          <button onclick="openDateSheet('${dateStr}')" class="p-1.5 rounded-full bg-elevated text-zinc-400 hover:text-white text-xs">뒤로</button>
+        </div>
+        <form id="diaryForm" class="space-y-4">
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1.5">내용</label>
+            <textarea id="diaryContent" rows="8" placeholder="오늘 하루는 어땠나요? 자유롭게 기록해 보세요." class="w-full bg-amoled border border-borderline rounded-2xl px-3.5 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-slate-500 leading-relaxed">${existing ? escapeHtml(existing.content || '') : ''}</textarea>
+          </div>
+          <div class="flex gap-2">
+            ${existing && existing.content ? `<button type="button" id="deleteDiaryBtn" class="px-4 py-3 rounded-2xl bg-elevated border border-borderline text-red-400 text-sm font-bold hover:border-red-500/50 transition">삭제</button>` : ''}
+            <button type="submit" class="flex-1 py-3 rounded-2xl bg-white text-black text-sm font-bold hover:bg-zinc-200 active:scale-[0.98] transition">일기 저장</button>
+          </div>
+        </form>
+      `;
+      showSheet();
+
+      const delBtn = document.getElementById('deleteDiaryBtn');
+      if (delBtn) {
+        delBtn.addEventListener('click', () => {
+          delete state.data.diaries[dateStr];
+          saveData();
+          refreshVisible();
+          closeSheet();
+          showToast('일기가 삭제되었습니다.');
+        });
+      }
+
+      document.getElementById('diaryForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const content = document.getElementById('diaryContent').value.trim();
+        if (!content) {
+          showToast('일기 내용을 입력해 주세요.');
+          return;
+        }
+        const now = new Date();
+        state.data.diaries[dateStr] = {
+          content,
+          updatedAt: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} 저장됨`
+        };
+        saveData();
+        refreshVisible();
+        closeSheet();
+        showToast('일기가 저장되었습니다.');
+      });
+    };
+
+    window.openGoalForm = function(editId = null) {
+      const existing = editId ? state.data.goals.find(g => g.id === editId) : null;
+      let curTitle = existing ? existing.title : '';
+      let curMain = existing ? existing.mainCat : (state.data.goalCategories[0]?.name || '');
+      let curSub = existing ? (existing.subCat || '') : '';
+      let curRepeat = existing ? existing.repeatType : 'daily';
+      let curDays = new Set(existing && Array.isArray(existing.days) ? existing.days : [1, 3, 5]);
+
+      function renderGoalFormSheet() {
+        const gCats = state.data.goalCategories || [];
+        if (!curMain && gCats.length > 0) curMain = gCats[0].name;
+        const activeCatObj = gCats.find(c => c.name === curMain);
+        const subs = activeCatObj ? (activeCatObj.subs || []) : [];
+
+        sheetContent.innerHTML = `
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-base font-bold text-white">${existing ? '목표 수정' : '새 목표 추가'}</h2>
+            <button onclick="closeSheet()" class="p-1.5 rounded-full bg-elevated text-zinc-400 hover:text-white">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+          </div>
+          <form id="goalForm" class="space-y-4">
+            <div>
+              <label class="block text-xs text-zinc-400 mb-1.5">목표 이름</label>
+              <input id="goalTitle" type="text" required value="${escapeHtml(curTitle)}" placeholder="예: 물 2L 마시기" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-slate-500" />
+            </div>
+            <div>
+              <label class="block text-xs text-zinc-400 mb-1.5">대분류 선택</label>
+              <div class="flex flex-wrap gap-1.5 mb-2">
+                ${gCats.map(c => `<button type="button" data-gmain="${escapeHtml(c.name)}" class="g-main-chip px-3 py-1.5 rounded-full text-xs font-medium border transition ${curMain === c.name ? 'bg-white text-black border-white' : 'bg-amoled text-zinc-300 border-borderline'}">${escapeHtml(c.name)}</button>`).join('')}
+              </div>
+              <div class="flex gap-1.5">
+                <input id="newGoalMainInput" type="text" placeholder="새 대분류 입력" class="flex-1 bg-amoled border border-borderline rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-slate-500" />
+                <button type="button" id="addGoalMainBtn" class="px-3 py-1.5 rounded-lg bg-elevated border border-borderline text-xs text-white hover:bg-slate-800 shrink-0">+ 추가</button>
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs text-zinc-400 mb-1.5">소분류 선택 (선택)</label>
+              <div class="flex flex-wrap gap-1.5 mb-2">
+                ${subs.map(s => `<button type="button" data-gsub="${escapeHtml(s)}" class="g-sub-chip px-2.5 py-1 rounded-full text-[11px] border transition ${curSub === s ? 'bg-blue-500 text-white border-blue-500' : 'bg-amoled text-zinc-400 border-borderline'}">${escapeHtml(s)}</button>`).join('')}
+                ${subs.length === 0 ? `<span class="text-[11px] text-zinc-500">아래에서 소분류를 추가해 보세요.</span>` : ''}
+              </div>
+              <div class="flex gap-1.5">
+                <input id="newGoalSubInput" type="text" placeholder="새 소분류 입력" class="flex-1 bg-amoled border border-borderline rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-slate-500" />
+                <button type="button" id="addGoalSubBtn" class="px-3 py-1.5 rounded-lg bg-elevated border border-borderline text-xs text-white hover:bg-slate-800 shrink-0">+ 추가</button>
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs text-zinc-400 mb-1.5">반복 설정</label>
+              <div class="grid grid-cols-2 gap-2 mb-2.5">
+                <button type="button" id="repDailyBtn" class="py-2 rounded-xl text-xs font-semibold border transition ${curRepeat === 'daily' ? 'bg-white text-black border-white' : 'bg-amoled text-zinc-400 border-borderline'}">매일 반복</button>
+                <button type="button" id="repDaysBtn" class="py-2 rounded-xl text-xs font-semibold border transition ${curRepeat === 'days' ? 'bg-white text-black border-white' : 'bg-amoled text-zinc-400 border-borderline'}">요일 지정</button>
+              </div>
+              <div id="daysPickerBox" class="${curRepeat === 'days' ? '' : 'hidden'} flex justify-between gap-1">
+                ${DAY_LABELS.map((lbl, idx) => `<button type="button" data-day="${idx}" class="day-chip flex-1 py-2 rounded-lg text-xs font-semibold border transition ${curDays.has(idx) ? 'bg-blue-500 text-white border-blue-500' : 'bg-amoled text-zinc-400 border-borderline'}">${lbl}</button>`).join('')}
+              </div>
+            </div>
+            <button type="submit" class="w-full py-3 rounded-2xl bg-white text-black text-sm font-bold hover:bg-zinc-200 active:scale-[0.98] transition">${existing ? '목표 수정 저장' : '목표 저장'}</button>
+          </form>
+        `;
+        showSheet();
+
+        const titleInput = document.getElementById('goalTitle');
+        titleInput.addEventListener('input', () => { curTitle = titleInput.value; });
+
+        sheetContent.querySelectorAll('.g-main-chip').forEach(btn => {
+          btn.addEventListener('click', () => { curTitle = titleInput.value; curMain = btn.dataset.gmain; curSub = ''; renderGoalFormSheet(); });
+        });
+        sheetContent.querySelectorAll('.g-sub-chip').forEach(btn => {
+          btn.addEventListener('click', () => { curTitle = titleInput.value; curSub = curSub === btn.dataset.gsub ? '' : btn.dataset.gsub; renderGoalFormSheet(); });
+        });
+
+        document.getElementById('addGoalMainBtn').addEventListener('click', () => {
+          curTitle = titleInput.value;
+          const val = document.getElementById('newGoalMainInput').value.trim();
+          if (!val) return;
+          if (!state.data.goalCategories.find(c => c.name === val)) {
+            state.data.goalCategories.push({ id: 'gc_' + Date.now(), name: val, subs: [] });
+            saveData();
+          }
+          curMain = val; curSub = ''; renderGoalFormSheet(); showToast('목표 대분류가 추가되었습니다.');
+        });
+
+        document.getElementById('addGoalSubBtn').addEventListener('click', () => {
+          curTitle = titleInput.value;
+          const val = document.getElementById('newGoalSubInput').value.trim();
+          if (!val || !curMain) return;
+          let catObj = state.data.goalCategories.find(c => c.name === curMain);
+          if (!catObj) {
+            catObj = { id: 'gc_' + Date.now(), name: curMain, subs: [] };
+            state.data.goalCategories.push(catObj);
+          }
+          if (!catObj.subs.includes(val)) { catObj.subs.push(val); saveData(); }
+          curSub = val; renderGoalFormSheet(); showToast('목표 소분류가 추가되었습니다.');
+        });
+
+        const dailyBtn = document.getElementById('repDailyBtn');
+        const daysBtn = document.getElementById('repDaysBtn');
+        const daysBox = document.getElementById('daysPickerBox');
+        dailyBtn.addEventListener('click', () => {
+          curRepeat = 'daily';
+          dailyBtn.className = 'py-2 rounded-xl text-xs font-semibold border transition bg-white text-black border-white';
+          daysBtn.className = 'py-2 rounded-xl text-xs font-semibold border transition bg-amoled text-zinc-400 border-borderline';
+          daysBox.classList.add('hidden');
+        });
+        daysBtn.addEventListener('click', () => {
+          curRepeat = 'days';
+          daysBtn.className = 'py-2 rounded-xl text-xs font-semibold border transition bg-white text-black border-white';
+          dailyBtn.className = 'py-2 rounded-xl text-xs font-semibold border transition bg-amoled text-zinc-400 border-borderline';
+          daysBox.classList.remove('hidden');
+        });
+        daysBox.querySelectorAll('.day-chip').forEach(chip => {
+          chip.addEventListener('click', () => {
+            const d = Number(chip.dataset.day);
+            if (curDays.has(d)) curDays.delete(d); else curDays.add(d);
+            chip.className = `day-chip flex-1 py-2 rounded-lg text-xs font-semibold border transition ${curDays.has(d) ? 'bg-blue-500 text-white border-blue-500' : 'bg-amoled text-zinc-400 border-borderline'}`;
+          });
+        });
+
+        document.getElementById('goalForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const title = document.getElementById('goalTitle').value.trim();
+          if (!title) return;
+          const payload = {
+            id: existing ? existing.id : 'g_' + Date.now(),
+            title,
+            mainCat: curMain || '기타',
+            subCat: curSub,
+            repeatType: curRepeat,
+            days: curRepeat === 'daily' ? [0,1,2,3,4,5,6] : Array.from(curDays).sort(),
+            createdAt: existing ? existing.createdAt : formatDate(new Date())
+          };
+          if (existing) state.data.goals = state.data.goals.map(g => g.id === existing.id ? payload : g);
+          else state.data.goals.push(payload);
+          saveData();
+          closeSheet();
+          if (state.activeTab === 'goals') renderGoalsTab(); else refreshVisible();
+          showToast(existing ? '목표가 수정되었습니다.' : '목표가 추가되었습니다.');
+        });
+      }
+
+      renderGoalFormSheet();
+    };
+
+    window.deleteGoal = function(id) {
+      state.data.goals = (state.data.goals || []).filter(g => g.id !== id);
+      saveData();
+      renderGoalsTab();
+      showToast('목표가 삭제되었습니다.');
+    };
+
+    window.openEventForm = function(dateStr, editId = null, defaultEndDate = null) {
+      const existing = editId ? state.data.events.find(e => e.id === editId) : null;
+      let selectedColor = existing ? existing.color : PRESET_COLORS[0];
+      const recentColors = getRecentColors();
+      const initStartDate = existing ? existing.date : dateStr;
+      const initEndDate = existing ? (existing.endDate || existing.date) : (defaultEndDate || dateStr);
+
+      sheetContent.innerHTML = `
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-base font-bold text-white">${existing ? '일정 수정' : '일정 추가'}</h2>
+          <button onclick="openDateSheet('${dateStr}')" class="p-1.5 rounded-full bg-elevated text-zinc-400 hover:text-white text-xs">뒤로</button>
+        </div>
+        <form id="eventForm" class="space-y-4">
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1.5">제목</label>
+            <input id="evTitle" type="text" required value="${existing ? escapeHtml(existing.title) : ''}" placeholder="일정 제목 입력" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-slate-500" />
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs text-zinc-400 mb-1">시작 날짜</label>
+              <input id="evStartDate" type="date" required value="${initStartDate}" class="w-full bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white" />
+            </div>
+            <div>
+              <label class="block text-xs text-zinc-400 mb-1">종료 날짜</label>
+              <input id="evEndDate" type="date" required value="${initEndDate}" class="w-full bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white" />
+            </div>
+          </div>
+          <div class="flex items-center justify-between bg-amoled border border-borderline rounded-xl px-3.5 py-2.5">
+            <span class="text-xs text-zinc-300">하루 종일</span>
+            <input id="evAllDay" type="checkbox" ${!existing || existing.allDay ? 'checked' : ''} class="w-4 h-4 accent-white" />
+          </div>
+          <div id="evTimeRow" class="grid grid-cols-2 gap-2.5 ${!existing || existing.allDay ? 'hidden' : ''}">
+            <div>
+              <label class="block text-xs text-zinc-400 mb-1">시작 시간</label>
+              <input id="evStart" type="time" value="${existing ? existing.startTime || '09:00' : '09:00'}" class="w-full bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white" />
+            </div>
+            <div>
+              <label class="block text-xs text-zinc-400 mb-1">종료 시간</label>
+              <input id="evEnd" type="time" value="${existing ? existing.endTime || '10:00' : '10:00'}" class="w-full bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs text-zinc-400 mb-2">색상 선택</label>
+            <div class="flex flex-wrap gap-2 items-center">
+              ${PRESET_COLORS.map(c => `<button type="button" data-color="${c}" class="ev-color-btn w-7 h-7 rounded-full border-2 transition ${selectedColor.toLowerCase() === c.toLowerCase() ? 'border-white scale-110' : 'border-transparent'}" style="background-color:${c}"></button>`).join('')}
+              <label class="flex items-center gap-1.5 px-2 py-1 rounded-full bg-amoled border border-borderline cursor-pointer">
+                <input id="evCustomColor" type="color" value="${selectedColor}" class="w-5 h-5" />
+                <span class="text-[10px] text-zinc-300">직접 선택</span>
+              </label>
+            </div>
+            ${recentColors.length > 0 ? `
+              <div class="mt-2.5 pt-2 border-t border-borderline/60">
+                <span class="block text-[10px] text-zinc-500 mb-1.5">최근 선택한 색상</span>
+                <div class="flex flex-wrap gap-2 items-center">
+                  ${recentColors.map(c => `<button type="button" data-color="${c}" class="ev-color-btn w-6 h-6 rounded-full border-2 transition ${selectedColor.toLowerCase() === c.toLowerCase() ? 'border-white scale-110' : 'border-transparent'}" style="background-color:${c}" title="${c}"></button>`).join('')}
+                </div>
+              </div>
+            ` : ''}
+          </div>
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1.5">메모</label>
+            <textarea id="evMemo" rows="2" placeholder="메모 (선택)" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-slate-500">${existing ? escapeHtml(existing.memo || '') : ''}</textarea>
+          </div>
+          <button type="submit" class="w-full py-3 rounded-2xl bg-white text-black text-sm font-bold hover:bg-zinc-200 active:scale-[0.98] transition">${existing ? '수정 완료' : '일정 저장'}</button>
+        </form>
+      `;
+      showSheet();
+
+      const allDayEl = document.getElementById('evAllDay');
+      const timeRow = document.getElementById('evTimeRow');
+      allDayEl.addEventListener('change', () => timeRow.classList.toggle('hidden', allDayEl.checked));
+
+      const customColor = document.getElementById('evCustomColor');
+      sheetContent.querySelectorAll('.ev-color-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedColor = btn.dataset.color;
+          customColor.value = selectedColor;
+          sheetContent.querySelectorAll('.ev-color-btn').forEach(b => {
+            const isMatch = b.dataset.color.toLowerCase() === selectedColor.toLowerCase();
+            const sizeClass = b.classList.contains('w-6') ? 'w-6 h-6' : 'w-7 h-7';
+            b.className = `ev-color-btn ${sizeClass} rounded-full border-2 transition ${isMatch ? 'border-white scale-110' : 'border-transparent'}`;
+          });
+        });
+      });
+      customColor.addEventListener('input', () => { selectedColor = customColor.value; });
+
+      document.getElementById('eventForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = document.getElementById('evTitle').value.trim();
+        if (!title) return;
+        let sDate = document.getElementById('evStartDate').value || dateStr;
+        let eDate = document.getElementById('evEndDate').value || sDate;
+        if (eDate < sDate) [sDate, eDate] = [eDate, sDate];
+        const payload = {
+          id: existing ? existing.id : 'e_' + Date.now(),
+          date: sDate,
+          endDate: eDate,
+          title,
+          allDay: allDayEl.checked,
+          startTime: allDayEl.checked ? '' : document.getElementById('evStart').value,
+          endTime: allDayEl.checked ? '' : document.getElementById('evEnd').value,
+          color: selectedColor,
+          memo: document.getElementById('evMemo').value.trim()
+        };
+        if (existing) state.data.events = state.data.events.map(ev => ev.id === existing.id ? payload : ev);
+        else state.data.events.push(payload);
+        saveRecentColor(selectedColor);
+        saveData();
+        refreshVisible();
+        closeSheet();
+        showToast(existing ? '일정이 수정되었습니다.' : '일정이 저장되었습니다.');
+      });
+    };
+
+    window.openBudgetForm = function(dateStr, editId = null) {
+      const existing = editId ? state.data.budgets.find(b => b.id === editId) : null;
+      let curType = existing ? existing.type : 'expense';
+      let curMain = existing ? existing.mainCat : '';
+      let curSub = existing ? existing.subCat || '' : '';
+      let curAmount = existing ? String(existing.amount) : '';
+      let curPayment = existing ? existing.payment : PAYMENT_METHODS[0];
+      let curMemo = existing ? (existing.memo || '') : '';
+
+      function syncDraftInputs() {
+        const amtEl = document.getElementById('bAmount');
+        const payEl = document.getElementById('bPayment');
+        const memoEl = document.getElementById('bMemo');
+        if (amtEl) curAmount = amtEl.value;
+        if (payEl) curPayment = payEl.value;
+        if (memoEl) curMemo = memoEl.value;
+      }
+
+      function renderForm() {
+        const cats = state.data.categories[curType] || [];
+        if (!curMain && cats.length > 0) curMain = cats[0].name;
+        const activeCatObj = cats.find(c => c.name === curMain) || cats[0];
+        const subs = activeCatObj ? activeCatObj.subs || [] : [];
+
+        sheetContent.innerHTML = `
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-base font-bold text-white">${existing ? '가계부 수정' : '가계부 기록'}</h2>
+            <button onclick="openDateSheet('${dateStr}')" class="p-1.5 rounded-full bg-elevated text-zinc-400 hover:text-white text-xs">뒤로</button>
+          </div>
+          <form id="budgetForm" class="space-y-4">
+            <div class="grid grid-cols-2 gap-1.5 bg-amoled p-1 rounded-xl border border-borderline">
+              <button type="button" id="bTypeExp" class="py-2 rounded-lg text-xs font-bold transition ${curType === 'expense' ? 'bg-elevated text-expense' : 'text-zinc-400'}">지출</button>
+              <button type="button" id="bTypeInc" class="py-2 rounded-lg text-xs font-bold transition ${curType === 'income' ? 'bg-elevated text-income' : 'text-zinc-400'}">수입</button>
+            </div>
+            <div>
+              <label class="block text-xs text-zinc-400 mb-1.5">금액 (원)</label>
+              <input id="bAmount" type="number" inputmode="numeric" required min="1" value="${escapeHtml(curAmount)}" placeholder="0" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-base font-bold text-white tabular-nums focus:outline-none focus:border-slate-500" />
+            </div>
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="text-xs text-zinc-400">대분류</label>
+                <button type="button" onclick="closeSheet(); switchTab('categories');" class="text-[11px] text-zinc-400 hover:text-white underline">분류 관리</button>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${cats.map(c => `<button type="button" data-main="${escapeHtml(c.name)}" class="b-main-chip px-3 py-1.5 rounded-full text-xs font-medium border transition ${curMain === c.name ? 'bg-white text-black border-white' : 'bg-amoled text-zinc-300 border-borderline'}">${escapeHtml(c.name)}</button>`).join('')}
+              </div>
+            </div>
+            ${subs.length > 0 ? `
+              <div>
+                <label class="block text-xs text-zinc-400 mb-1.5">소분류</label>
+                <div class="flex flex-wrap gap-1.5">
+                  ${subs.map(s => `<button type="button" data-sub="${escapeHtml(s)}" class="b-sub-chip px-2.5 py-1 rounded-full text-[11px] border transition ${curSub === s ? 'bg-blue-500 text-white border-blue-500' : 'bg-amoled text-zinc-400 border-borderline'}">${escapeHtml(s)}</button>`).join('')}
+                </div>
+              </div>
+            ` : ''}
+            <div>
+              <label class="block text-xs text-zinc-400 mb-1.5">결제 수단</label>
+              <select id="bPayment" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none">
+                ${PAYMENT_METHODS.map(p => `<option value="${p}" ${curPayment === p ? 'selected' : ''}>${p}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-zinc-400 mb-1.5">내용 / 메모</label>
+              <input id="bMemo" type="text" value="${escapeHtml(curMemo)}" placeholder="예: 점심 식사" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-slate-500" />
+            </div>
+            <button type="submit" class="w-full py-3 rounded-2xl bg-white text-black text-sm font-bold hover:bg-zinc-200 active:scale-[0.98] transition">${existing ? '수정 완료' : '가계부 저장'}</button>
+          </form>
+        `;
+        showSheet();
+
+        document.getElementById('bAmount').addEventListener('input', (e) => { curAmount = e.target.value; });
+        document.getElementById('bPayment').addEventListener('change', (e) => { curPayment = e.target.value; });
+        document.getElementById('bMemo').addEventListener('input', (e) => { curMemo = e.target.value; });
+
+        document.getElementById('bTypeExp').addEventListener('click', () => { syncDraftInputs(); curType = 'expense'; curMain = ''; curSub = ''; renderForm(); });
+        document.getElementById('bTypeInc').addEventListener('click', () => { syncDraftInputs(); curType = 'income'; curMain = ''; curSub = ''; renderForm(); });
+        sheetContent.querySelectorAll('.b-main-chip').forEach(btn => {
+          btn.addEventListener('click', () => { syncDraftInputs(); curMain = btn.dataset.main; curSub = ''; renderForm(); });
+        });
+        sheetContent.querySelectorAll('.b-sub-chip').forEach(btn => {
+          btn.addEventListener('click', () => { syncDraftInputs(); curSub = curSub === btn.dataset.sub ? '' : btn.dataset.sub; renderForm(); });
+        });
+
+        document.getElementById('budgetForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          syncDraftInputs();
+          const amount = Number(curAmount);
+          if (!amount || amount <= 0) return;
+          const payload = {
+            id: existing ? existing.id : 'b_' + Date.now(),
+            date: dateStr,
+            type: curType,
+            amount,
+            mainCat: curMain || '기타',
+            subCat: curSub,
+            payment: curPayment,
+            memo: curMemo.trim()
+          };
+          if (existing) state.data.budgets = state.data.budgets.map(b => b.id === existing.id ? payload : b);
+          else state.data.budgets.push(payload);
+          saveData();
+          refreshVisible();
+          openDateSheet(dateStr);
+          showToast(existing ? '내역이 수정되었습니다.' : '가계부에 기록되었습니다.');
+        });
+      }
+
+      renderForm();
+    };
+
+    // =========================================================================
+    // 8. 분류 관리
+    // =========================================================================
+    function renderCategoryManager(mountEl) {
+      if (!mountEl) return;
+      const type = state.catManageType;
+      const cats = state.data.categories[type] || [];
+
+      mountEl.innerHTML = `
+        <div class="grid grid-cols-2 gap-1.5 bg-surface p-1 rounded-2xl border border-borderline mb-4">
+          <button id="cmTypeExp" class="py-2 rounded-xl text-xs font-bold transition ${type === 'expense' ? 'bg-elevated text-expense border border-borderline' : 'text-zinc-400'}">지출 분류</button>
+          <button id="cmTypeInc" class="py-2 rounded-xl text-xs font-bold transition ${type === 'income' ? 'bg-elevated text-income border border-borderline' : 'text-zinc-400'}">수입 분류</button>
+        </div>
+        <div class="flex gap-2 mb-4">
+          <input id="newMainCatInput" type="text" placeholder="새 대분류 이름 입력" class="flex-1 bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-slate-500" />
+          <button id="addMainCatBtn" class="px-4 py-2.5 rounded-xl bg-white text-black text-xs font-bold shrink-0">추가</button>
+        </div>
+        <div class="space-y-2.5">
+          ${cats.map(cat => `
+            <div data-cat-id="${cat.id}" class="cat-drag-item bg-surface border border-borderline rounded-2xl p-3.5 space-y-2.5 transition select-none">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <div class="cat-drag-handle text-zinc-500 hover:text-zinc-300 cursor-grab active:cursor-grabbing touch-none shrink-0 py-0.5 px-0.5" title="드래그하여 순서 변경">
+                    <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>
+                  </div>
+                  <span class="text-sm font-bold text-white truncate">${escapeHtml(cat.name)}</span>
+                </div>
+                <button onclick="deleteMainCat('${cat.id}')" class="text-xs text-zinc-500 hover:text-red-400 shrink-0">삭제</button>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${(cat.subs || []).map(sub => `
+                  <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-elevated border border-borderline text-[11px] text-zinc-200">
+                    ${escapeHtml(sub)}
+                    <button onclick="deleteSubCat('${cat.id}', '${escapeHtml(sub)}')" class="text-zinc-500 hover:text-red-400">×</button>
+                  </span>
+                `).join('')}
+              </div>
+              <div class="flex gap-1.5 pt-1">
+                <input id="subInput_${cat.id}" type="text" placeholder="소분류 추가" class="flex-1 bg-amoled border border-borderline rounded-lg px-2.5 py-1.5 text-[11px] text-white focus:outline-none" />
+                <button onclick="addSubCat('${cat.id}')" class="px-3 py-1.5 rounded-lg bg-elevated border border-borderline text-[11px] text-white hover:bg-slate-800">+</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+
+      document.getElementById('cmTypeExp').addEventListener('click', () => { state.catManageType = 'expense'; renderCategoryManager(mountEl); });
+      document.getElementById('cmTypeInc').addEventListener('click', () => { state.catManageType = 'income'; renderCategoryManager(mountEl); });
+      document.getElementById('addMainCatBtn').addEventListener('click', () => {
+        const val = document.getElementById('newMainCatInput').value.trim();
+        if (!val) return;
+        state.data.categories[state.catManageType].push({ id: 'c_' + Date.now(), name: val, subs: [] });
+        saveData();
+        renderCategoryManager(mountEl);
+        showToast('대분류가 추가되었습니다.');
+      });
+
+      // 대분류 드래그 앤 드롭 순서 변경
+      let draggingCatEl = null;
+      let dragCatId = null;
+
+      const clearCatDropHints = () => {
+        mountEl.querySelectorAll('.cat-drag-item').forEach(el => {
+          el.classList.remove('opacity-40', 'border-blue-400', 'ring-1', 'ring-blue-400');
+        });
+      };
+
+      mountEl.querySelectorAll('.cat-drag-handle').forEach(handle => {
+        handle.addEventListener('pointerdown', (e) => {
+          if (e.button !== undefined && e.button !== 0) return;
+          const item = handle.closest('.cat-drag-item');
+          if (!item) return;
+          draggingCatEl = item;
+          dragCatId = item.dataset.catId;
+          item.classList.add('opacity-40');
+          if (handle.setPointerCapture) {
+            try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+          }
+        });
+      });
+
+      mountEl.onpointermove = (e) => {
+        if (!draggingCatEl) return;
+        const target = document.elementFromPoint(e.clientX, e.clientY);
+        const overItem = target ? target.closest('.cat-drag-item') : null;
+        mountEl.querySelectorAll('.cat-drag-item').forEach(el => {
+          el.classList.remove('border-blue-400', 'ring-1', 'ring-blue-400');
+        });
+        if (overItem && overItem !== draggingCatEl) {
+          overItem.classList.add('border-blue-400', 'ring-1', 'ring-blue-400');
+        }
+      };
+
+      const endCatDrag = (e) => {
+        if (!draggingCatEl) return;
+        const target = document.elementFromPoint(e.clientX, e.clientY);
+        const overItem = target ? target.closest('.cat-drag-item') : null;
+        const fromId = dragCatId;
+        const toId = overItem ? overItem.dataset.catId : null;
+        clearCatDropHints();
+        draggingCatEl = null;
+        dragCatId = null;
+
+        if (fromId && toId && fromId !== toId) {
+          const arr = state.data.categories[state.catManageType];
+          const fromIdx = arr.findIndex(c => c.id === fromId);
+          const toIdx = arr.findIndex(c => c.id === toId);
+          if (fromIdx > -1 && toIdx > -1) {
+            const [moved] = arr.splice(fromIdx, 1);
+            arr.splice(toIdx, 0, moved);
+            saveData();
+            renderCategoryManager(mountEl);
+            showToast('대분류 순서가 변경되었습니다.');
+          }
+        }
+      };
+
+      mountEl.onpointerup = endCatDrag;
+      mountEl.onpointercancel = () => {
+        clearCatDropHints();
+        draggingCatEl = null;
+        dragCatId = null;
+      };
+    }
+
+    window.deleteMainCat = function(id) {
+      state.data.categories[state.catManageType] = state.data.categories[state.catManageType].filter(c => c.id !== id);
+      saveData();
+      renderCategoryManager(document.getElementById('categoryTabMount'));
+    };
+
+    window.addSubCat = function(catId) {
+      const input = document.getElementById(`subInput_${catId}`);
+      if (!input) return;
+      const val = input.value.trim();
+      if (!val) return;
+      const cat = state.data.categories[state.catManageType].find(c => c.id === catId);
+      if (cat && !cat.subs.includes(val)) {
+        cat.subs.push(val);
+        saveData();
+        renderCategoryManager(document.getElementById('categoryTabMount'));
+      }
+    };
+
+    window.deleteSubCat = function(catId, subName) {
+      const cat = state.data.categories[state.catManageType].find(c => c.id === catId);
+      if (cat) {
+        cat.subs = cat.subs.filter(s => s !== subName);
+        saveData();
+        renderCategoryManager(document.getElementById('categoryTabMount'));
+      }
+    };
+
+    // =========================================================================
+    // 9. 통계 뷰 (차트 / 범례 / 상세 내역 모듈화)
+    // =========================================================================
+    const donutCenterTextPlugin = {
+      id: 'donutCenterTextPlugin',
+      afterDraw(chart) {
+        const { ctx, chartArea } = chart;
+        if (!chartArea) return;
+        const opts = chart.options.plugins.donutCenterText || {};
+        const subText = opts.subText || '';
+        const mainText = opts.mainText || '';
+        if (!subText && !mainText) return;
+
+        const cx = (chartArea.left + chartArea.right) / 2;
+        const cy = (chartArea.top + chartArea.bottom) / 2;
+
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        if (subText) {
+          ctx.font = '500 13px Pretendard, -apple-system, sans-serif';
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillText(subText, cx, cy - 12);
+        }
+        if (mainText) {
+          ctx.font = '700 18px Pretendard, -apple-system, sans-serif';
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillText(mainText, cx, cy + 12);
+        }
+        ctx.restore();
+      }
+    };
+
+    function renderPeriodSelector() {
+      const box = document.getElementById('periodSelectorBox');
+      if (!box) return;
+      if (state.statsPeriod === 'month') {
+        box.innerHTML = `
+          <div class="flex items-center justify-between">
+            <button id="stPrevMonth" class="p-1.5 rounded-lg bg-elevated text-zinc-300">‹</button>
+            <span class="text-sm font-bold text-white">${state.statsYear}년 ${state.statsMonth + 1}월</span>
+            <button id="stNextMonth" class="p-1.5 rounded-lg bg-elevated text-zinc-300">›</button>
+          </div>`;
+        document.getElementById('stPrevMonth').addEventListener('click', () => {
+          state.statsMonth--;
+          if (state.statsMonth < 0) { state.statsMonth = 11; state.statsYear--; }
+          renderStatsView();
+        });
+        document.getElementById('stNextMonth').addEventListener('click', () => {
+          state.statsMonth++;
+          if (state.statsMonth > 11) { state.statsMonth = 0; state.statsYear++; }
+          renderStatsView();
+        });
+      } else if (state.statsPeriod === 'year') {
+        box.innerHTML = `
+          <div class="flex items-center justify-between">
+            <button id="stPrevYear" class="p-1.5 rounded-lg bg-elevated text-zinc-300">‹</button>
+            <span class="text-sm font-bold text-white">${state.statsYear}년 전체</span>
+            <button id="stNextYear" class="p-1.5 rounded-lg bg-elevated text-zinc-300">›</button>
+          </div>`;
+        document.getElementById('stPrevYear').addEventListener('click', () => { state.statsYear--; renderStatsView(); });
+        document.getElementById('stNextYear').addEventListener('click', () => { state.statsYear++; renderStatsView(); });
+      } else {
+        box.innerHTML = `
+          <div class="grid grid-cols-2 gap-2">
+            <input id="stStartInput" type="date" value="${state.statsStartDate}" class="bg-amoled border border-borderline rounded-xl px-2.5 py-2 text-xs text-white" />
+            <input id="stEndInput" type="date" value="${state.statsEndDate}" class="bg-amoled border border-borderline rounded-xl px-2.5 py-2 text-xs text-white" />
+          </div>`;
+        document.getElementById('stStartInput').addEventListener('change', (e) => { state.statsStartDate = e.target.value; renderStatsView(); });
+        document.getElementById('stEndInput').addEventListener('change', (e) => { state.statsEndDate = e.target.value; renderStatsView(); });
+      }
+    }
+
+    function getFilteredRangeData() {
+      let start = '', end = '';
+      if (state.statsPeriod === 'month') {
+        const lastD = new Date(state.statsYear, state.statsMonth + 1, 0).getDate();
+        const ym = `${state.statsYear}-${String(state.statsMonth + 1).padStart(2, '0')}`;
+        start = `${ym}-01`;
+        end = `${ym}-${String(lastD).padStart(2, '0')}`;
+      } else if (state.statsPeriod === 'year') {
+        start = `${state.statsYear}-01-01`;
+        end = `${state.statsYear}-12-31`;
+      } else {
+        start = state.statsStartDate;
+        end = state.statsEndDate;
+      }
+      return {
+        start,
+        end,
+        budgets: state.data.budgets.filter(b => b.date >= start && b.date <= end),
+        events: state.data.events.filter(e => e.date >= start && e.date <= end)
+      };
+    }
+
+    function renderGoalStats(start, end) {
+      const pctEl = document.getElementById('goalStatsOverallPct');
+      const barEl = document.getElementById('goalStatsOverallBar');
+      const descEl = document.getElementById('goalStatsOverallDesc');
+      const listEl = document.getElementById('goalStatsList');
+      if (!pctEl || !listEl) return;
+
+      const goals = state.data.goals || [];
+      if (goals.length === 0 || !start || !end || start > end) {
+        pctEl.textContent = '0%';
+        barEl.style.width = '0%';
+        descEl.textContent = '등록된 목표가 없습니다.';
+        listEl.innerHTML = '';
+        return;
+      }
+
+      const [sy, sm, sd] = start.split('-').map(Number);
+      const [ey, em, ed] = end.split('-').map(Number);
+      const startDt = new Date(sy, sm - 1, sd);
+      const endDt = new Date(ey, em - 1, ed);
+
+      let totalScheduled = 0, totalDone = 0;
+      const perGoal = {};
+      goals.forEach(g => { perGoal[g.id] = { goal: g, scheduled: 0, done: 0 }; });
+
+      for (let d = new Date(startDt); d <= endDt; d.setDate(d.getDate() + 1)) {
+        const dateStr = formatDate(d);
+        const dow = d.getDay();
+        const checkedIds = state.data.goalChecks[dateStr] || [];
+        goals.forEach(g => {
+          if (g.createdAt && dateStr < g.createdAt) return;
+          if (g.repeatType === 'daily' || (Array.isArray(g.days) && g.days.includes(dow))) {
+            totalScheduled++;
+            perGoal[g.id].scheduled++;
+            if (checkedIds.includes(g.id)) {
+              totalDone++;
+              perGoal[g.id].done++;
+            }
+          }
+        });
+      }
+
+      const overallPct = totalScheduled > 0 ? Math.round((totalDone / totalScheduled) * 100) : 0;
+      pctEl.textContent = `${overallPct}%`;
+      barEl.style.width = `${overallPct}%`;
+      descEl.textContent = `완료 ${totalDone}회 / 예정 ${totalScheduled}회`;
+
+      listEl.innerHTML = Object.values(perGoal)
+        .filter(item => item.scheduled > 0)
+        .map(({ goal, scheduled, done }) => {
+          const pct = Math.round((done / scheduled) * 100);
+          const catText = goal.subCat ? `${goal.mainCat} > ${goal.subCat}` : goal.mainCat;
+          return `
+            <div class="space-y-1">
+              <div class="flex items-center justify-between text-xs">
+                <div class="min-w-0 truncate">
+                  <span class="text-[10px] text-zinc-400 mr-1.5">[${escapeHtml(catText)}]</span>
+                  <span class="text-white font-medium">${escapeHtml(goal.title)}</span>
+                </div>
+                <span class="text-[11px] font-semibold tabular-nums shrink-0 ${pct === 100 ? 'text-emerald-400' : 'text-zinc-300'}">${done}/${scheduled} (${pct}%)</span>
+              </div>
+              <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                <div class="h-full ${pct === 100 ? 'bg-emerald-400' : 'bg-blue-400'} transition-all" style="width:${pct}%"></div>
+              </div>
+            </div>`;
+        }).join('');
+    }
+
+    function renderPieChart(sortedEntries, chartTotal) {
+      const ctx = document.getElementById('donutChart').getContext('2d');
+      if (donutChartInstance) donutChartInstance.destroy();
+
+      const isExpChart = state.statsChartType === 'expense';
+      const subLabel = isExpChart ? '가장 큰 지출' : '가장 큰 수입';
+
+      if (sortedEntries.length === 0) {
+        donutChartInstance = new Chart(ctx, {
+          type: 'doughnut',
+          plugins: [donutCenterTextPlugin],
+          data: { labels: ['데이터 없음'], datasets: [{ data: [1], backgroundColor: ['#182544'], borderWidth: 0 }] },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '70%',
+            layout: { padding: 12 },
+            plugins: {
+              legend: { display: false },
+              tooltip: { enabled: false },
+              donutCenterText: { subText: subLabel, mainText: '내역 없음' }
+            },
+            animation: { duration: 250 }
+          }
+        });
+        return;
+      }
+
+      const topCategoryName = sortedEntries[0][0];
+
+      donutChartInstance = new Chart(ctx, {
+        type: 'doughnut',
+        plugins: [donutCenterTextPlugin],
+        data: {
+          labels: sortedEntries.map(e => e[0]),
+          datasets: [{
+            data: sortedEntries.map(e => e[1]),
+            backgroundColor: sortedEntries.map((_, idx) => CHART_COLORS[idx % CHART_COLORS.length]),
+            borderWidth: 0,
+            hoverOffset: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '70%',
+          layout: { padding: 12 },
+          plugins: {
+            legend: { display: false },
+            donutCenterText: { subText: subLabel, mainText: topCategoryName },
+            tooltip: {
+              backgroundColor: '#0e172c',
+              borderColor: '#243456',
+              borderWidth: 1,
+              titleColor: '#fff',
+              bodyColor: '#e4e4e7',
+              callbacks: {
+                label: (context) => {
+                  const val = context.raw || 0;
+                  const pct = chartTotal ? ((val / chartTotal) * 100).toFixed(1) : 0;
+                  return ` ${formatWon(val)}원 (${pct}%)`;
+                }
+              }
+            }
+          },
+          animation: { duration: 300 }
+        }
+      });
+    }
+
+    function renderChartLegend(sortedEntries, chartTotal) {
+      const legendEl = document.getElementById('chartLegendList');
+      if (sortedEntries.length === 0) {
+        legendEl.innerHTML = `<div class="text-center text-xs text-zinc-500 py-2">표시할 내역이 없습니다.</div>`;
+        return;
+      }
+      legendEl.innerHTML = sortedEntries.map(([name, val], idx) => {
+        const pct = chartTotal ? ((val / chartTotal) * 100).toFixed(1) : 0;
+        const color = CHART_COLORS[idx % CHART_COLORS.length];
+        const isSelected = state.statsSelectedCat === name;
+        return `
+          <button type="button" data-cat-pick="${escapeHtml(name)}" class="w-full flex items-center justify-between px-3 py-2 rounded-xl border transition ${isSelected ? 'bg-elevated border-white' : 'bg-amoled border-borderline hover:border-slate-500'}">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${color}"></span>
+              <span class="text-xs font-medium text-white truncate">${escapeHtml(name)}</span>
+              <span class="text-[11px] text-zinc-400 tabular-nums">${pct}%</span>
+            </div>
+            <span class="text-xs font-semibold text-white tabular-nums">${formatWon(val)}원</span>
+          </button>`;
+      }).join('');
+      legendEl.querySelectorAll('[data-cat-pick]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const name = btn.dataset.catPick;
+          state.statsSelectedCat = state.statsSelectedCat === name ? null : name;
+          if (state.statsSelectedCat) {
+            state.statsDetailOpen = true;
+            document.getElementById('statsListContainer')?.classList.remove('hidden');
+            document.getElementById('statsListFilterGroup')?.classList.remove('hidden');
+            const toggleBtn = document.getElementById('toggleStatsDetailBtn');
+            if (toggleBtn) toggleBtn.textContent = '접기';
+          }
+          renderStatsView();
+          if (state.statsSelectedCat) {
+            document.getElementById('activeCatFilterBar')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        });
+      });
+    }
+
+    function renderStatsList(budgets, events) {
+      const filterBar = document.getElementById('activeCatFilterBar');
+      if (state.statsSelectedCat) {
+        filterBar.classList.remove('hidden');
+        document.getElementById('activeCatFilterName').textContent = state.statsSelectedCat;
+      } else {
+        filterBar.classList.add('hidden');
+      }
+
+      const items = [];
+      if (state.statsListFilter === 'all' || state.statsListFilter === 'budget') {
+        budgets
+          .filter(b => !state.statsSelectedCat || b.mainCat === state.statsSelectedCat)
+          .forEach(b => items.push({ kind: 'budget', date: b.date, data: b }));
+      }
+      if (!state.statsSelectedCat && (state.statsListFilter === 'all' || state.statsListFilter === 'event')) {
+        events.forEach(e => items.push({ kind: 'event', date: e.date, data: e }));
+      }
+      items.sort((a, b) => b.date.localeCompare(a.date));
+
+      const listEl = document.getElementById('statsListContainer');
+      if (items.length === 0) {
+        listEl.innerHTML = `<div class="text-center py-10 text-xs text-zinc-500 border border-dashed border-borderline rounded-2xl">조건에 맞는 내역이 없습니다.</div>`;
+        return;
+      }
+      listEl.innerHTML = items.map(item =>
+        item.kind === 'event' ? renderEventCard(item.data, 'stats') : renderBudgetCard(item.data, 'stats')
+      ).join('');
+    }
+
+    function renderStatsView() {
+      document.querySelectorAll('.period-tab').forEach(btn => {
+        const active = btn.dataset.period === state.statsPeriod;
+        btn.className = `period-tab py-2 rounded-xl text-xs font-semibold transition ${active ? 'bg-elevated text-white border border-borderline' : 'text-zinc-400 hover:text-white'}`;
+      });
+
+      renderPeriodSelector();
+      const { start, end, budgets, events } = getFilteredRangeData();
+      renderGoalStats(start, end);
+
+      let totalInc = 0, totalExp = 0;
+      budgets.forEach(b => {
+        if (b.type === 'income') totalInc += b.amount;
+        if (b.type === 'expense') totalExp += b.amount;
+      });
+      const net = totalInc - totalExp;
+      document.getElementById('statsIncome').textContent = formatWon(totalInc);
+      document.getElementById('statsExpense').textContent = formatWon(totalExp);
+      const netEl = document.getElementById('statsNet');
+      netEl.textContent = (net > 0 ? '+' : '') + formatWon(net);
+      netEl.className = `text-sm font-semibold mt-0.5 tabular-nums ${net > 0 ? 'text-emerald-400' : 'text-white'}`;
+
+      const isExpChart = state.statsChartType === 'expense';
+      document.getElementById('chartTypeExpense').className = `px-2.5 py-1 rounded-lg font-semibold transition ${isExpChart ? 'bg-elevated text-expense' : 'text-zinc-400 hover:text-white'}`;
+      document.getElementById('chartTypeIncome').className = `px-2.5 py-1 rounded-lg font-semibold transition ${!isExpChart ? 'bg-elevated text-income' : 'text-zinc-400 hover:text-white'}`;
+
+      const map = {};
+      let chartTotal = 0;
+      budgets.filter(b => b.type === state.statsChartType).forEach(b => {
+        map[b.mainCat] = (map[b.mainCat] || 0) + b.amount;
+        chartTotal += b.amount;
+      });
+      const sortedEntries = Object.entries(map).sort((a, b) => b[1] - a[1]);
+
+      document.getElementById('pieTotalSummary').innerHTML = `${isExpChart ? '총 지출' : '총 수입'}: <strong class="text-white tabular-nums">${formatWon(chartTotal)}원</strong>`;
+      renderPieChart(sortedEntries, chartTotal);
+      renderChartLegend(sortedEntries, chartTotal);
+      renderStatsList(budgets, events);
+    }
+
+    // =========================================================================
+    // 10. 탭 전환 / 삭제 / 이벤트 바인딩
+    // =========================================================================
+    function switchTab(tab) {
+      state.activeTab = tab;
+      document.getElementById('calendarView').classList.toggle('hidden', tab !== 'calendar');
+      document.getElementById('goalsTabView').classList.toggle('hidden', tab !== 'goals');
+      document.getElementById('diaryTabView').classList.toggle('hidden', tab !== 'diary');
+      document.getElementById('statsView').classList.toggle('hidden', tab !== 'stats');
+      document.getElementById('categoryTabView').classList.toggle('hidden', tab !== 'categories');
+      document.getElementById('mainHeader').classList.toggle('hidden', tab !== 'calendar');
+
+      const navBtns = {
+        calendar: document.getElementById('navCalendarBtn'),
+        goals: document.getElementById('navGoalsBtn'),
+        diary: document.getElementById('navDiaryBtn'),
+        stats: document.getElementById('navStatsBtn')
+      };
+      Object.entries(navBtns).forEach(([key, btn]) => {
+        if (!btn) return;
+        btn.className = `flex flex-col items-center justify-center gap-1 transition flex-1 ${key === tab ? 'text-white' : 'text-zinc-500 hover:text-zinc-300'}`;
+      });
+
+      if (tab === 'calendar') {
+        renderHeaderAndSummary();
+        renderCalendar();
+      } else if (tab === 'goals') {
+        renderGoalsTab();
+      } else if (tab === 'diary') {
+        renderDiaryTab();
+      } else if (tab === 'stats') {
+        renderStatsView();
+      } else if (tab === 'categories') {
+        renderCategoryManager(document.getElementById('categoryTabMount'));
+      }
+    }
+
+    window.deleteEvent = function(id, source) {
+      state.data.events = state.data.events.filter(e => e.id !== id);
+      saveData();
+      refreshVisible();
+      if (source === 'sheet') openDateSheet(state.selectedDateStr);
+      showToast('일정이 삭제되었습니다.');
+    };
+
+    window.deleteBudget = function(id, source) {
+      state.data.budgets = state.data.budgets.filter(b => b.id !== id);
+      saveData();
+      refreshVisible();
+      if (source === 'sheet') openDateSheet(state.selectedDateStr);
+      showToast('가계부 내역이 삭제되었습니다.');
+    };
+
+    function refreshVisible() {
+      if (state.activeTab === 'calendar') {
+        renderHeaderAndSummary();
+        renderCalendar();
+      } else if (state.activeTab === 'diary') {
+        renderDiaryTab();
+      } else if (state.activeTab === 'stats') {
+        renderStatsView();
+      }
+    }
+
+    document.getElementById('prevMonthBtn').addEventListener('click', () => {
+      state.currentMonth--;
+      if (state.currentMonth < 0) { state.currentMonth = 11; state.currentYear--; }
+      renderHeaderAndSummary();
+      renderCalendar();
+    });
+
+    document.getElementById('nextMonthBtn').addEventListener('click', () => {
+      state.currentMonth++;
+      if (state.currentMonth > 11) { state.currentMonth = 0; state.currentYear++; }
+      renderHeaderAndSummary();
+      renderCalendar();
+    });
+
+    document.getElementById('navCalendarBtn').addEventListener('click', () => switchTab('calendar'));
+    document.getElementById('navGoalsBtn').addEventListener('click', () => switchTab('goals'));
+    document.getElementById('navDiaryBtn').addEventListener('click', () => switchTab('diary'));
+    document.getElementById('navStatsBtn').addEventListener('click', () => switchTab('stats'));
+    document.getElementById('openSearchBtn').addEventListener('click', openSearchSheet);
+
+    document.getElementById('goalViewByCatBtn').addEventListener('click', () => {
+      state.goalViewMode = 'category';
+      renderGoalsTab();
+    });
+    document.getElementById('goalViewByDayBtn').addEventListener('click', () => {
+      state.goalViewMode = 'day';
+      renderGoalsTab();
+    });
+
+    function updateCalendarFilterUI() {
+      const mapping = [
+        ['toggleShowEvents', state.showEvents],
+        ['toggleShowBudget', state.showBudget],
+        ['toggleShowGoals', state.showGoals]
+      ];
+      mapping.forEach(([id, isOn]) => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        btn.className = `flex-1 py-1.5 rounded-xl text-[11px] font-semibold border transition ${isOn ? 'bg-white text-black border-white' : 'bg-amoled text-zinc-500 border-borderline'}`;
+      });
+    }
+
+    document.getElementById('toggleFilterBarBtn').addEventListener('click', () => {
+      const bar = document.getElementById('calendarFilterBar');
+      const btn = document.getElementById('toggleFilterBarBtn');
+      if (!bar || !btn) return;
+      const isHidden = bar.classList.toggle('hidden');
+      btn.className = isHidden
+        ? 'p-2 rounded-full bg-elevated border border-borderline text-zinc-300 hover:text-white hover:bg-slate-800 active:scale-95 transition'
+        : 'p-2 rounded-full bg-white text-black border border-white active:scale-95 transition';
+    });
+
+    document.getElementById('toggleShowEvents').addEventListener('click', () => {
+      state.showEvents = !state.showEvents;
+      updateCalendarFilterUI();
+      renderCalendar();
+    });
+    document.getElementById('toggleShowBudget').addEventListener('click', () => {
+      state.showBudget = !state.showBudget;
+      updateCalendarFilterUI();
+      renderCalendar();
+    });
+    document.getElementById('toggleShowGoals').addEventListener('click', () => {
+      state.showGoals = !state.showGoals;
+      updateCalendarFilterUI();
+      renderCalendar();
+    });
+
+    document.querySelectorAll('.period-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.statsPeriod = btn.dataset.period;
+        state.statsSelectedCat = null;
+        renderStatsView();
+      });
+    });
+
+    document.getElementById('chartTypeExpense').addEventListener('click', () => {
+      state.statsChartType = 'expense';
+      state.statsSelectedCat = null;
+      renderStatsView();
+    });
+
+    document.getElementById('chartTypeIncome').addEventListener('click', () => {
+      state.statsChartType = 'income';
+      state.statsSelectedCat = null;
+      renderStatsView();
+    });
+
+    document.getElementById('toggleGoalStatsDetailBtn').addEventListener('click', () => {
+      state.goalStatsDetailOpen = !state.goalStatsDetailOpen;
+      document.getElementById('goalStatsList')?.classList.toggle('hidden', !state.goalStatsDetailOpen);
+      const btn = document.getElementById('toggleGoalStatsDetailBtn');
+      if (btn) btn.textContent = state.goalStatsDetailOpen ? '접기' : '상세 내역';
+    });
+
+    document.getElementById('toggleStatsDetailBtn').addEventListener('click', () => {
+      state.statsDetailOpen = !state.statsDetailOpen;
+      document.getElementById('statsListContainer')?.classList.toggle('hidden', !state.statsDetailOpen);
+      document.getElementById('statsListFilterGroup')?.classList.toggle('hidden', !state.statsDetailOpen);
+      const btn = document.getElementById('toggleStatsDetailBtn');
+      if (btn) btn.textContent = state.statsDetailOpen ? '접기' : '상세 내역';
+    });
+
+    document.getElementById('clearCatFilterBtn').addEventListener('click', () => {
+      state.statsSelectedCat = null;
+      renderStatsView();
+    });
+
+    document.querySelectorAll('.lfilter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.statsListFilter = btn.dataset.lfilter;
+        document.querySelectorAll('.lfilter-btn').forEach(b => {
+          b.className = `lfilter-btn px-2.5 py-1 rounded-lg font-medium ${b.dataset.lfilter === state.statsListFilter ? 'bg-elevated text-white' : 'text-zinc-400 hover:text-white'}`;
+        });
+        renderStatsView();
+      });
+    });
+
+    // 초기화
+    switchTab('calendar');
+  </script>
+</body>
+</html>
