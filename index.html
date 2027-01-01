@@ -1161,20 +1161,31 @@
           const isStart = cell.dateStr === evStart;
           const isEnd = cell.dateStr === evEnd;
           const isWeekStart = cell.dow === 0;
-          const showTitle = isStart || isWeekStart;
-          const roundLeft = isStart || isWeekStart ? 'rounded-l-md' : '';
-          const roundRight = isEnd || cell.dow === 6 ? 'rounded-r-md' : '';
-          const marginClass = `${isStart ? '' : '-ml-[5px]'} ${isEnd ? '' : '-mr-[5px]'}`;
-          const borderLeft = isStart ? `border-left:2px solid ${ev.color};` : '';
-          const textWrapClass = showTitle ? 'relative z-20 overflow-visible whitespace-nowrap' : 'relative z-10 overflow-hidden whitespace-nowrap';
-          let spanDays = 1;
-          if (showTitle) {
-            const [ey, em, ed] = evEnd.split('-').map(Number);
-            const [cy, cm, cd] = cell.dateStr.split('-').map(Number);
-            const diffDays = Math.round((new Date(ey, em - 1, ed) - new Date(cy, cm - 1, cd)) / 86400000) + 1;
-            spanDays = Math.max(1, Math.min(diffDays, 7 - cell.dow));
+          const showBar = isStart || isWeekStart;
+
+          // 중간/끝 칸은 높이만 유지하는 투명 자리로 두고, 시작 칸(또는 주 시작일)에서 한 개의 연속 막대로 길게 렌더링
+          if (!showBar) {
+            return `<div class="h-[16px] pointer-events-none">&nbsp;</div>`;
           }
-          return `<div class="h-[16px] flex items-center text-[9px] leading-none px-1 text-white ${textWrapClass} ${roundLeft} ${roundRight} ${marginClass}" style="background-color:${ev.color}55; ${borderLeft}">${showTitle ? `<span class="relative z-20 block shrink-0 text-center font-medium" style="width:${spanDays * 100}%">${escapeHtml(ev.title)}</span>` : '&nbsp;'}</div>`;
+
+          const [ey, em, ed] = evEnd.split('-').map(Number);
+          const [cy, cm, cd] = cell.dateStr.split('-').map(Number);
+          const diffDays = Math.round((new Date(ey, em - 1, ed) - new Date(cy, cm - 1, cd)) / 86400000) + 1;
+          const spanDays = Math.max(1, Math.min(diffDays, 7 - cell.dow));
+          const spanEndsThisWeek = diffDays <= (7 - cell.dow);
+          const roundLeft = isStart ? 'rounded-l-md' : 'rounded-l-none';
+          const roundRight = spanEndsThisWeek ? 'rounded-r-md' : 'rounded-r-none';
+          const borderLeft = isStart ? `border-left:2px solid ${ev.color};` : '';
+          // 각 날짜 칸의 좌우 p-1(4px) + 1px border를 보정하여 정확히 칸 끝까지 1개의 막대로 이어지게 계산
+          const barWidth = `calc(${spanDays * 100}% + ${(spanDays - 1) * 9}px)`;
+
+          return `
+            <div class="relative h-[16px]">
+              <div class="absolute left-0 top-0 h-[16px] z-20 flex items-center justify-center px-1.5 text-[9px] leading-none text-white font-medium whitespace-nowrap overflow-hidden ${roundLeft} ${roundRight}" style="width:${barWidth}; background-color:${ev.color}55; ${borderLeft}">
+                <span class="truncate">${escapeHtml(ev.title)}</span>
+              </div>
+            </div>
+          `;
         }).join('');
 
         return `
@@ -2018,31 +2029,39 @@
             </div>
           </div>
           <label class="flex items-center gap-2 text-xs text-zinc-300">
-            <input id="evAllDay" type="checkbox" ${!existing || existing.allDay ? 'checked' : ''} class="rounded" /> 종일
+            <input id="evAllDay" type="checkbox" ${!existing || existing.allDay ? 'checked' : ''} class="rounded" />
+            종일
           </label>
           <div id="evTimeRow" class="grid grid-cols-2 gap-2 ${!existing || existing.allDay ? 'hidden' : ''}">
-            <input id="evStartTime" type="time" value="${existing ? existing.startTime || '09:00' : '09:00'}" class="w-full bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white" />
-            <input id="evEndTime" type="time" value="${existing ? existing.endTime || '10:00' : '10:00'}" class="w-full bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white" />
+            <input id="evStartTime" type="time" value="${existing ? existing.startTime || '09:00' : '09:00'}" class="bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white" />
+            <input id="evEndTime" type="time" value="${existing ? existing.endTime || '10:00' : '10:00'}" class="bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white" />
           </div>
-          <div class="space-y-2">
-            <label class="text-[11px] text-zinc-400 block">색상</label>
+          <div class="space-y-2.5 bg-amoled/60 border border-borderline rounded-2xl p-3">
+            <div class="flex items-center justify-between">
+              <label class="text-[11px] font-semibold text-zinc-400">색상</label>
+              <div class="flex items-center gap-1.5 bg-elevated border border-borderline rounded-full px-2 py-0.5">
+                <span id="evColorPreviewDot" class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${selectedColor}"></span>
+                <span id="evColorHexLabel" class="text-[10px] font-mono text-zinc-300 uppercase">${selectedColor}</span>
+              </div>
+            </div>
             <div class="flex items-center gap-2 flex-wrap">
-              ${PRESET_COLORS.map(c => `<button type="button" data-evcolor="${c}" class="w-7 h-7 rounded-full border-2 ${c.toLowerCase() === selectedColor.toLowerCase() ? 'border-white scale-110' : 'border-transparent'} transition" style="background:${c}"></button>`).join('')}
-              <label class="relative w-7 h-7 rounded-full overflow-hidden border border-borderline cursor-pointer shrink-0 flex items-center justify-center bg-elevated" title="사용자 지정 색상">
-                <input id="evCustomColor" type="color" value="${/^#[0-9a-fA-F]{6}$/.test(selectedColor) ? selectedColor : '#38bdf8'}" class="w-8 h-8 cursor-pointer" />
+              ${PRESET_COLORS.map(c => `<button type="button" data-evcolor="${c}" class="w-7 h-7 rounded-full transition ring-offset-2 ring-offset-amoled ${c.toLowerCase() === selectedColor.toLowerCase() ? 'ring-2 ring-white scale-105' : 'ring-0 opacity-85 hover:opacity-100'}" style="background:${c}"></button>`).join('')}
+              <label class="relative w-7 h-7 rounded-full p-[2px] cursor-pointer shrink-0 flex items-center justify-center hover:scale-105 transition" style="background:conic-gradient(from 0deg,#fb7185,#fbbf24,#34d399,#38bdf8,#818cf8,#e879f9,#fb7185)" title="사용자 지정 색상">
+                <span class="w-full h-full rounded-full bg-amoled flex items-center justify-center text-white">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></svg>
+                </span>
+                <input id="evCustomColor" type="color" value="${/^#[0-9a-fA-F]{6}$/.test(selectedColor) ? selectedColor : PRESET_COLORS[0]}" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
               </label>
               <input id="evColorInput" type="hidden" value="${selectedColor}" />
             </div>
             ${recentColors.length > 0 ? `
-              <div class="pt-1">
-                <span class="text-[10px] text-zinc-500 block mb-1.5">최근 사용 색상</span>
-                <div class="flex items-center gap-2 flex-wrap">
-                  ${recentColors.map(c => `<button type="button" data-evcolor="${c}" class="w-6 h-6 rounded-full border-2 ${c.toLowerCase() === selectedColor.toLowerCase() ? 'border-white scale-110' : 'border-borderline'} transition" style="background:${c}"></button>`).join('')}
-                </div>
+              <div class="pt-2 border-t border-borderline/70 flex items-center gap-2 flex-wrap">
+                <span class="text-[10px] text-zinc-500 mr-0.5">최근</span>
+                ${recentColors.map(c => `<button type="button" data-evcolor="${c}" class="w-5 h-5 rounded-full transition ring-offset-2 ring-offset-amoled ${c.toLowerCase() === selectedColor.toLowerCase() ? 'ring-2 ring-white scale-110' : 'ring-1 ring-borderline opacity-85 hover:opacity-100'}" style="background:${c}"></button>`).join('')}
               </div>
             ` : ''}
           </div>
-          <textarea id="evMemo" rows="2" placeholder="메모 (선택)" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white">${escapeHtml(existing ? existing.memo || '' : '')}</textarea>
+          <input id="evMemo" type="text" placeholder="메모 (선택)" value="${escapeHtml(existing ? existing.memo || '' : '')}" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-slate-500" />
           <button type="submit" class="w-full py-3 rounded-xl bg-white text-black text-sm font-bold hover:bg-zinc-200 transition">저장</button>
         </form>
       `;
@@ -2050,44 +2069,50 @@
 
       const allDayChk = document.getElementById('evAllDay');
       const timeRow = document.getElementById('evTimeRow');
-      allDayChk.addEventListener('change', () => timeRow.classList.toggle('hidden', allDayChk.checked));
+      if (allDayChk && timeRow) {
+        allDayChk.addEventListener('change', () => timeRow.classList.toggle('hidden', allDayChk.checked));
+      }
 
-      const colorInput = document.getElementById('evColorInput');
-      const customColorPicker = document.getElementById('evCustomColor');
-      const syncColorSelection = (color) => {
+      const evColorInput = document.getElementById('evColorInput');
+      const evCustomColor = document.getElementById('evCustomColor');
+      const evColorPreviewDot = document.getElementById('evColorPreviewDot');
+      const evColorHexLabel = document.getElementById('evColorHexLabel');
+      const syncEvColor = (color) => {
         const lower = String(color || '').toLowerCase();
-        colorInput.value = color;
-        if (customColorPicker && /^#[0-9a-fA-F]{6}$/.test(color)) customColorPicker.value = color;
+        evColorInput.value = color;
+        if (evColorPreviewDot) evColorPreviewDot.style.background = color;
+        if (evColorHexLabel) evColorHexLabel.textContent = String(color).toUpperCase();
+        if (evCustomColor && /^#[0-9a-fA-F]{6}$/.test(color)) evCustomColor.value = color;
         sheetContent.querySelectorAll('[data-evcolor]').forEach(b => {
           const isMatch = b.dataset.evcolor.toLowerCase() === lower;
-          b.classList.toggle('border-white', isMatch);
-          b.classList.toggle('scale-110', isMatch);
-          if (!isMatch) b.classList.add('border-transparent');
+          b.classList.toggle('ring-2', isMatch);
+          b.classList.toggle('ring-white', isMatch);
+          b.classList.toggle('scale-105', isMatch);
+          b.classList.toggle('opacity-85', !isMatch);
         });
       };
 
       sheetContent.querySelectorAll('[data-evcolor]').forEach(btn => {
-        btn.addEventListener('click', () => syncColorSelection(btn.dataset.evcolor));
+        btn.addEventListener('click', () => syncEvColor(btn.dataset.evcolor));
       });
-      if (customColorPicker) {
-        customColorPicker.addEventListener('input', (e) => syncColorSelection(e.target.value));
+      if (evCustomColor) {
+        evCustomColor.addEventListener('input', (e) => syncEvColor(e.target.value));
       }
 
       document.getElementById('eventForm').addEventListener('submit', (e) => {
         e.preventDefault();
-        const sDate = document.getElementById('evStartDate').value || startDate;
-        let eDate = document.getElementById('evEndDate').value || sDate;
-        if (eDate < sDate) eDate = sDate;
+        const sDate = document.getElementById('evStartDate').value;
+        const eDate = document.getElementById('evEndDate').value || sDate;
         const payload = {
           id: existing ? existing.id : 'e_' + Date.now(),
-          date: sDate,
-          endDate: eDate !== sDate ? eDate : undefined,
+          date: sDate <= eDate ? sDate : eDate,
+          endDate: sDate <= eDate ? eDate : sDate,
           title: document.getElementById('evTitle').value.trim(),
-          allDay: allDayChk.checked,
-          startTime: allDayChk.checked ? '' : document.getElementById('evStartTime').value,
-          endTime: allDayChk.checked ? '' : document.getElementById('evEndTime').value,
-          color: colorInput.value,
-          memo: document.getElementById('evMemo').value.trim()
+          allDay: allDayChk ? allDayChk.checked : true,
+          startTime: allDayChk && allDayChk.checked ? '' : (document.getElementById('evStartTime')?.value || ''),
+          endTime: allDayChk && allDayChk.checked ? '' : (document.getElementById('evEndTime')?.value || ''),
+          color: evColorInput.value || PRESET_COLORS[0],
+          memo: document.getElementById('evMemo')?.value.trim() || ''
         };
         if (existing) {
           const idx = state.data.events.findIndex(x => x.id === existing.id);
@@ -2097,190 +2122,225 @@
         }
         saveRecentColor(payload.color);
         saveData();
-        refreshVisible();
-        openDateSheet(sDate);
+        if (existing) {
+          refreshVisible();
+          openDateSheet(payload.date);
+        } else if (isDragAdd) {
+          refreshVisible();
+          closeSheet();
+        } else {
+          refreshVisible();
+          openDateSheet(payload.date);
+        }
         showToast(existing ? '일정이 수정되었습니다.' : '일정이 추가되었습니다.');
       });
     };
 
     window.openBudgetForm = function(dateStr, budgetId = null) {
       const existing = budgetId ? state.data.budgets.find(b => b.id === budgetId) : null;
-      let type = existing ? existing.type : 'expense';
-      const cats = state.data.categories[type] || [];
-      const curMain = existing ? existing.mainCat : (cats[0] ? cats[0].name : '');
-      const curSub = existing ? (existing.subCat || '') : '';
+      let bType = existing ? existing.type : 'expense';
+      let bDate = existing ? existing.date : dateStr;
+      let bAmount = existing ? existing.amount : '';
+      let bPayment = existing ? existing.payment : PAYMENT_METHODS[0];
+      let bMemo = existing ? (existing.memo || '') : '';
+      let selectedMain = existing ? existing.mainCat : '';
+      let selectedSub = existing ? (existing.subCat || '') : '';
 
-      sheetContent.innerHTML = `
-        <div class="flex items-center justify-between mb-4">
-          <h2 class="text-base font-bold text-white">${existing ? '가계부 수정' : '가계부 추가'}</h2>
-          <button onclick="openDateSheet('${dateStr}')" class="text-xs text-zinc-400 hover:text-white">취소</button>
-        </div>
-        <form id="budgetForm" class="space-y-3">
-          <div class="grid grid-cols-2 gap-1.5 bg-amoled p-1 rounded-xl border border-borderline">
-            <button type="button" id="budTypeExp" class="py-2 rounded-lg text-xs font-bold transition ${type === 'expense' ? 'bg-elevated text-expense' : 'text-zinc-400'}">지출</button>
-            <button type="button" id="budTypeInc" class="py-2 rounded-lg text-xs font-bold transition ${type === 'income' ? 'bg-elevated text-income' : 'text-zinc-400'}">수입</button>
+      const renderForm = () => {
+        const cats = state.data.categories[bType] || [];
+        if (!cats.some(c => c.name === selectedMain)) {
+          selectedMain = cats[0] ? cats[0].name : '';
+          selectedSub = '';
+        }
+        const curMainObj = cats.find(c => c.name === selectedMain);
+        const subs = curMainObj && Array.isArray(curMainObj.subs) ? curMainObj.subs : [];
+        if (selectedSub && !subs.includes(selectedSub)) selectedSub = '';
+
+        sheetContent.innerHTML = `
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-base font-bold text-white">${existing ? '가계부 수정' : '가계부 추가'}</h2>
+            <button type="button" onclick="openDateSheet('${bDate}')" class="text-xs text-zinc-400 hover:text-white">취소</button>
           </div>
-          <input id="budAmount" type="number" required min="0" placeholder="금액 (원)" value="${existing ? existing.amount : ''}" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-white" />
-          <div class="space-y-1.5">
-            <div class="flex items-center justify-between">
-              <span class="text-[11px] text-zinc-400">카테고리</span>
-              <button type="button" id="openCatMgrFromBudgetBtn" class="text-[11px] font-semibold text-income hover:underline">분류 관리</button>
+          <form id="budgetForm" class="space-y-3">
+            <div class="grid grid-cols-2 gap-1.5 bg-amoled p-1 rounded-xl border border-borderline">
+              <button type="button" id="bTypeExp" class="py-2 rounded-lg text-xs font-bold transition ${bType === 'expense' ? 'bg-elevated text-expense border border-borderline' : 'text-zinc-400'}">지출</button>
+              <button type="button" id="bTypeInc" class="py-2 rounded-lg text-xs font-bold transition ${bType === 'income' ? 'bg-elevated text-income border border-borderline' : 'text-zinc-400'}">수입</button>
             </div>
             <div class="grid grid-cols-2 gap-2">
-              <select id="budMainCat" class="bg-amoled border border-borderline rounded-xl px-3 py-2.5 text-xs text-white"></select>
-              <select id="budSubCat" class="bg-amoled border border-borderline rounded-xl px-3 py-2.5 text-xs text-white"></select>
+              <div>
+                <label class="text-[11px] text-zinc-400 block mb-1">날짜</label>
+                <input id="bDateInput" type="date" value="${bDate}" required class="w-full bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white" />
+              </div>
+              <div>
+                <label class="text-[11px] text-zinc-400 block mb-1">결제수단</label>
+                <select id="bPaymentInput" class="w-full bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white">
+                  ${PAYMENT_METHODS.map(pm => `<option value="${pm}" ${bPayment === pm ? 'selected' : ''}>${pm}</option>`).join('')}
+                </select>
+              </div>
             </div>
-          </div>
-          <select id="budPayment" class="w-full bg-amoled border border-borderline rounded-xl px-3 py-2.5 text-xs text-white">
-            ${PAYMENT_METHODS.map(p => `<option value="${p}" ${existing && existing.payment === p ? 'selected' : ''}>${p}</option>`).join('')}
-          </select>
-          <input id="budDate" type="date" value="${existing ? existing.date : dateStr}" class="w-full bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white" />
-          <input id="budMemo" type="text" placeholder="내용 / 메모" value="${escapeHtml(existing ? existing.memo || '' : '')}" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white" />
-          <button type="submit" class="w-full py-3 rounded-xl bg-white text-black text-sm font-bold hover:bg-zinc-200 transition">저장</button>
-        </form>
-      `;
-      showSheet();
+            <div>
+              <label class="text-[11px] text-zinc-400 block mb-1">금액 (원)</label>
+              <input id="bAmountInput" type="number" min="0" step="1" required placeholder="0" value="${bAmount}" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-sm font-semibold text-white placeholder-zinc-500 focus:outline-none focus:border-white tabular-nums" />
+            </div>
+            <div class="space-y-2 bg-amoled/60 border border-borderline rounded-2xl p-3">
+              <div class="flex items-center justify-between">
+                <label class="text-[11px] font-semibold text-zinc-400">분류</label>
+                <button type="button" id="openCatMgrFromBudget" class="text-[11px] font-semibold text-income hover:underline">+ 분류 관리</button>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <select id="bMainCat" class="bg-surface border border-borderline rounded-xl px-2.5 py-2 text-xs text-white">
+                  ${cats.map(c => `<option value="${escapeHtml(c.name)}" ${c.name === selectedMain ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+                </select>
+                <select id="bSubCat" class="bg-surface border border-borderline rounded-xl px-2.5 py-2 text-xs text-white">
+                  <option value="">소분류 없음</option>
+                  ${subs.map(s => `<option value="${escapeHtml(s)}" ${s === selectedSub ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <input id="bMemoInput" type="text" placeholder="메모 (선택)" value="${escapeHtml(bMemo)}" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-slate-500" />
+            <button type="submit" class="w-full py-3 rounded-xl bg-white text-black text-sm font-bold hover:bg-zinc-200 transition">저장</button>
+          </form>
+        `;
+        showSheet();
 
-      const mainSel = document.getElementById('budMainCat');
-      const subSel = document.getElementById('budSubCat');
-      const syncSubs = (selectedSub = '') => {
-        const list = state.data.categories[type] || [];
-        const found = list.find(c => c.name === mainSel.value);
-        const subs = (found && Array.isArray(found.subs)) ? found.subs : [];
-        subSel.innerHTML = `<option value="">소분류 없음</option>` + subs.map(s => `<option value="${escapeHtml(s)}" ${s === selectedSub ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('');
-      };
-      const syncCats = () => {
-        const list = state.data.categories[type] || [];
-        mainSel.innerHTML = list.map(c => `<option value="${escapeHtml(c.name)}" ${c.name === curMain ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
-        syncSubs(curSub);
-      };
-      syncCats();
-      mainSel.addEventListener('change', () => syncSubs(''));
-
-      document.getElementById('openCatMgrFromBudgetBtn').addEventListener('click', () => {
-        state.catManageType = type;
-        renderCategoryManager(sheetContent, () => openBudgetForm(dateStr, budgetId));
-      });
-
-      document.getElementById('budTypeExp').addEventListener('click', () => {
-        type = 'expense';
-        document.getElementById('budTypeExp').className = 'py-2 rounded-lg text-xs font-bold transition bg-elevated text-expense';
-        document.getElementById('budTypeInc').className = 'py-2 rounded-lg text-xs font-bold transition text-zinc-400';
-        syncCats();
-      });
-      document.getElementById('budTypeInc').addEventListener('click', () => {
-        type = 'income';
-        document.getElementById('budTypeInc').className = 'py-2 rounded-lg text-xs font-bold transition bg-elevated text-income';
-        document.getElementById('budTypeExp').className = 'py-2 rounded-lg text-xs font-bold transition text-zinc-400';
-        syncCats();
-      });
-
-      document.getElementById('budgetForm').addEventListener('submit', (e) => {
-        e.preventDefault();
-        const bDate = document.getElementById('budDate').value || dateStr;
-        const payload = {
-          id: existing ? existing.id : 'b_' + Date.now(),
-          date: bDate,
-          type,
-          amount: Number(document.getElementById('budAmount').value || 0),
-          mainCat: mainSel.value || '기타',
-          subCat: subSel.value || '',
-          payment: document.getElementById('budPayment').value,
-          memo: document.getElementById('budMemo').value.trim()
+        const syncDraft = () => {
+          bDate = document.getElementById('bDateInput')?.value || bDate;
+          bPayment = document.getElementById('bPaymentInput')?.value || bPayment;
+          bAmount = document.getElementById('bAmountInput')?.value || '';
+          bMemo = document.getElementById('bMemoInput')?.value || '';
         };
-        if (existing) {
-          const idx = state.data.budgets.findIndex(x => x.id === existing.id);
-          if (idx > -1) state.data.budgets[idx] = payload;
-        } else {
-          state.data.budgets.push(payload);
-        }
-        saveData();
-        refreshVisible();
-        openDateSheet(bDate);
-        showToast(existing ? '내역이 수정되었습니다.' : '내역이 추가되었습니다.');
-      });
+
+        document.getElementById('bTypeExp').addEventListener('click', () => { syncDraft(); bType = 'expense'; renderForm(); });
+        document.getElementById('bTypeInc').addEventListener('click', () => { syncDraft(); bType = 'income'; renderForm(); });
+        document.getElementById('bMainCat').addEventListener('change', (e) => {
+          syncDraft();
+          selectedMain = e.target.value;
+          selectedSub = '';
+          renderForm();
+        });
+        document.getElementById('bSubCat').addEventListener('change', (e) => { selectedSub = e.target.value; });
+        document.getElementById('openCatMgrFromBudget').addEventListener('click', () => {
+          syncDraft();
+          state.catManageType = bType;
+          renderCategoryManager(sheetContent, () => renderForm());
+        });
+
+        document.getElementById('budgetForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const payload = {
+            id: existing ? existing.id : 'b_' + Date.now(),
+            date: document.getElementById('bDateInput').value,
+            type: bType,
+            amount: Math.max(0, Number(document.getElementById('bAmountInput').value) || 0),
+            mainCat: document.getElementById('bMainCat').value || '기타',
+            subCat: document.getElementById('bSubCat').value || '',
+            payment: document.getElementById('bPaymentInput').value,
+            memo: document.getElementById('bMemoInput').value.trim()
+          };
+          if (existing) {
+            const idx = state.data.budgets.findIndex(x => x.id === existing.id);
+            if (idx > -1) state.data.budgets[idx] = payload;
+          } else {
+            state.data.budgets.push(payload);
+          }
+          saveData();
+          refreshVisible();
+          openDateSheet(payload.date);
+          showToast(existing ? '가계부 내역이 수정되었습니다.' : '가계부 내역이 추가되었습니다.');
+        });
+      };
+
+      renderForm();
     };
 
     window.openDiaryForm = function(dateStr) {
-      const existing = (state.data.diaries && state.data.diaries[dateStr]) || null;
+      if (!state.data.diaries) state.data.diaries = {};
+      const existing = state.data.diaries[dateStr] || null;
       sheetContent.innerHTML = `
-        <div class="flex items-center justify-between mb-3">
-          <h2 class="text-base font-bold text-amber-400">${getKoreanDateLabel(dateStr)} 일기</h2>
-          <button onclick="closeSheet()" class="text-xs text-zinc-400 hover:text-white">닫기</button>
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-base font-bold text-white">${getKoreanDateLabel(dateStr)} 일기</h2>
+          <button type="button" onclick="${state.activeTab === 'diary' ? 'closeSheet()' : `openDateSheet('${dateStr}')`}" class="text-xs text-zinc-400 hover:text-white">취소</button>
         </div>
         <form id="diaryForm" class="space-y-3">
-          <textarea id="diaryContent" rows="8" placeholder="오늘 하루는 어땠나요?" class="w-full bg-amoled border border-borderline rounded-2xl p-3.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400">${escapeHtml(existing ? existing.content : '')}</textarea>
+          <textarea id="diaryContent" rows="7" placeholder="오늘 하루는 어땠나요?" class="w-full bg-amoled border border-borderline rounded-2xl p-3.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400 leading-relaxed resize-none">${escapeHtml(existing ? existing.content : '')}</textarea>
           <div class="flex gap-2">
-            ${existing && existing.content ? `<button type="button" id="deleteDiaryBtn" class="px-4 py-3 rounded-xl bg-elevated border border-borderline text-xs font-bold text-red-400">삭제</button>` : ''}
+            ${existing && existing.content ? `<button type="button" id="deleteDiaryBtn" class="px-4 py-3 rounded-xl bg-elevated border border-borderline text-red-400 text-sm font-bold hover:border-red-400/50 transition">삭제</button>` : ''}
             <button type="submit" class="flex-1 py-3 rounded-xl bg-amber-400 text-black text-sm font-bold hover:bg-amber-300 transition">저장</button>
           </div>
         </form>
       `;
       showSheet();
 
-      const delBtn = document.getElementById('deleteDiaryBtn');
-      if (delBtn) {
-        delBtn.addEventListener('click', () => {
-          delete state.data.diaries[dateStr];
-          saveData();
-          refreshVisible();
-          closeSheet();
-          showToast('일기가 삭제되었습니다.');
-        });
-      }
+      document.getElementById('deleteDiaryBtn')?.addEventListener('click', () => {
+        delete state.data.diaries[dateStr];
+        saveData();
+        refreshVisible();
+        if (state.activeTab === 'diary') closeSheet();
+        else openDateSheet(dateStr);
+        showToast('일기가 삭제되었습니다.');
+      });
 
       document.getElementById('diaryForm').addEventListener('submit', (e) => {
         e.preventDefault();
         const content = document.getElementById('diaryContent').value.trim();
-        if (!state.data.diaries) state.data.diaries = {};
         if (!content) {
           delete state.data.diaries[dateStr];
         } else {
-          state.data.diaries[dateStr] = { content, updatedAt: new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) };
+          const now = new Date();
+          const hh = String(now.getHours()).padStart(2, '0');
+          const mm = String(now.getMinutes()).padStart(2, '0');
+          state.data.diaries[dateStr] = { content, updatedAt: `${hh}:${mm}` };
         }
         saveData();
         refreshVisible();
-        closeSheet();
-        showToast('일기가 저장되었습니다.');
+        if (state.activeTab === 'diary') closeSheet();
+        else openDateSheet(dateStr);
+        showToast(content ? '일기가 저장되었습니다.' : '일기가 삭제되었습니다.');
       });
     };
 
     window.openGoalForm = function(goalId = null) {
       const existing = goalId ? (state.data.goals || []).find(g => g.id === goalId) : null;
-      const gCats = state.data.goalCategories || [];
       let selectedDays = existing && Array.isArray(existing.days) ? [...existing.days] : [0,1,2,3,4,5,6];
-      const selectedColor = (existing && existing.color) ? existing.color : PRESET_COLORS[2];
+      const selectedColor = existing && existing.color ? existing.color : '#34d399';
       const recentColors = getRecentColors();
 
       sheetContent.innerHTML = `
         <div class="flex items-center justify-between mb-4">
           <h2 class="text-base font-bold text-white">${existing ? '목표 수정' : '목표 추가'}</h2>
-          <button onclick="closeSheet()" class="text-xs text-zinc-400 hover:text-white">취소</button>
+          <button type="button" onclick="closeSheet()" class="text-xs text-zinc-400 hover:text-white">취소</button>
         </div>
         <form id="goalForm" class="space-y-3">
           <input id="goalTitle" type="text" required placeholder="목표 이름 (예: 물 2L 마시기)" value="${escapeHtml(existing ? existing.title : '')}" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-white" />
-          <input id="goalMainCat" type="text" placeholder="대분류 (예: 건강, 자기계발)" value="${escapeHtml(existing ? existing.mainCat : (gCats[0] ? gCats[0].name : '건강'))}" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500" />
+          <input id="goalMainCat" type="text" placeholder="대분류 (예: 건강, 자기계발)" value="${escapeHtml(existing ? existing.mainCat : '건강')}" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500" />
           <div>
-            <div class="text-[11px] text-zinc-400 mb-1.5">반복 요일</div>
+            <label class="text-[11px] text-zinc-400 block mb-1.5">반복 요일</label>
             <div class="flex gap-1">
               ${DAY_LABELS.map((lbl, idx) => `<button type="button" data-gd="${idx}" class="flex-1 py-2 rounded-lg text-xs font-bold border transition ${selectedDays.includes(idx) ? 'bg-white text-black border-white' : 'bg-amoled text-zinc-400 border-borderline'}">${lbl}</button>`).join('')}
             </div>
           </div>
-          <div class="space-y-2">
-            <label class="text-[11px] text-zinc-400 block">색상</label>
+          <div class="space-y-2.5 bg-amoled/60 border border-borderline rounded-2xl p-3">
+            <div class="flex items-center justify-between">
+              <label class="text-[11px] font-semibold text-zinc-400">색상</label>
+              <div class="flex items-center gap-1.5 bg-elevated border border-borderline rounded-full px-2 py-0.5">
+                <span id="goalColorPreviewDot" class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${selectedColor}"></span>
+                <span id="goalColorHexLabel" class="text-[10px] font-mono text-zinc-300 uppercase">${selectedColor}</span>
+              </div>
+            </div>
             <div class="flex items-center gap-2 flex-wrap">
-              ${PRESET_COLORS.map(c => `<button type="button" data-goalcolor="${c}" class="w-7 h-7 rounded-full border-2 ${c.toLowerCase() === selectedColor.toLowerCase() ? 'border-white scale-110' : 'border-transparent'} transition" style="background:${c}"></button>`).join('')}
-              <label class="relative w-7 h-7 rounded-full overflow-hidden border border-borderline cursor-pointer shrink-0 flex items-center justify-center bg-elevated" title="사용자 지정 색상">
-                <input id="goalCustomColor" type="color" value="${/^#[0-9a-fA-F]{6}$/.test(selectedColor) ? selectedColor : '#34d399'}" class="w-8 h-8 cursor-pointer" />
+              ${PRESET_COLORS.map(c => `<button type="button" data-goalcolor="${c}" class="w-7 h-7 rounded-full transition ring-offset-2 ring-offset-amoled ${c.toLowerCase() === selectedColor.toLowerCase() ? 'ring-2 ring-white scale-105' : 'ring-0 opacity-85 hover:opacity-100'}" style="background:${c}"></button>`).join('')}
+              <label class="relative w-7 h-7 rounded-full p-[2px] cursor-pointer shrink-0 flex items-center justify-center hover:scale-105 transition" style="background:conic-gradient(from 0deg,#fb7185,#fbbf24,#34d399,#38bdf8,#818cf8,#e879f9,#fb7185)" title="사용자 지정 색상">
+                <span class="w-full h-full rounded-full bg-amoled flex items-center justify-center text-white">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></svg>
+                </span>
+                <input id="goalCustomColor" type="color" value="${/^#[0-9a-fA-F]{6}$/.test(selectedColor) ? selectedColor : '#34d399'}" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
               </label>
               <input id="goalColorInput" type="hidden" value="${selectedColor}" />
             </div>
             ${recentColors.length > 0 ? `
-              <div class="pt-1">
-                <span class="text-[10px] text-zinc-500 block mb-1.5">최근 사용 색상</span>
-                <div class="flex items-center gap-2 flex-wrap">
-                  ${recentColors.map(c => `<button type="button" data-goalcolor="${c}" class="w-6 h-6 rounded-full border-2 ${c.toLowerCase() === selectedColor.toLowerCase() ? 'border-white scale-110' : 'border-borderline'} transition" style="background:${c}"></button>`).join('')}
-                </div>
+              <div class="pt-2 border-t border-borderline/70 flex items-center gap-2 flex-wrap">
+                <span class="text-[10px] text-zinc-500 mr-0.5">최근</span>
+                ${recentColors.map(c => `<button type="button" data-goalcolor="${c}" class="w-5 h-5 rounded-full transition ring-offset-2 ring-offset-amoled ${c.toLowerCase() === selectedColor.toLowerCase() ? 'ring-2 ring-white scale-110' : 'ring-1 ring-borderline opacity-85 hover:opacity-100'}" style="background:${c}"></button>`).join('')}
               </div>
             ` : ''}
           </div>
@@ -2291,15 +2351,20 @@
 
       const goalColorInput = document.getElementById('goalColorInput');
       const goalCustomColor = document.getElementById('goalCustomColor');
+      const goalColorPreviewDot = document.getElementById('goalColorPreviewDot');
+      const goalColorHexLabel = document.getElementById('goalColorHexLabel');
       const syncGoalColor = (color) => {
         const lower = String(color || '').toLowerCase();
         goalColorInput.value = color;
+        if (goalColorPreviewDot) goalColorPreviewDot.style.background = color;
+        if (goalColorHexLabel) goalColorHexLabel.textContent = String(color).toUpperCase();
         if (goalCustomColor && /^#[0-9a-fA-F]{6}$/.test(color)) goalCustomColor.value = color;
         sheetContent.querySelectorAll('[data-goalcolor]').forEach(b => {
           const isMatch = b.dataset.goalcolor.toLowerCase() === lower;
-          b.classList.toggle('border-white', isMatch);
-          b.classList.toggle('scale-110', isMatch);
-          if (!isMatch) b.classList.add('border-transparent');
+          b.classList.toggle('ring-2', isMatch);
+          b.classList.toggle('ring-white', isMatch);
+          b.classList.toggle('scale-105', isMatch);
+          b.classList.toggle('opacity-85', !isMatch);
         });
       };
 
