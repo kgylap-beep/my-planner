@@ -160,7 +160,7 @@
           <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
             <div id="goalStatsOverallBar" class="h-full bg-emerald-400 transition-all" style="width:0%"></div>
           </div>
-          <div id="goalStatsOverallDesc" class="text-[11px] text-zinc-400">완료 0회 / 예정 0회</div>
+          <div id="goalStatsOverallDesc" class="text-[11px] text-zinc-400">완료 0회 / 예정 0회 · 목표별 시작일 기준 집계</div>
           <div id="goalStatsList" class="hidden space-y-2 pt-2 border-t border-borderline"></div>
         </div>
 
@@ -1575,6 +1575,203 @@
       });
     }
 
+    // 목표 달성 통계 렌더링
+    function renderGoalStats(start, end) {
+      const pctEl = document.getElementById('goalStatsOverallPct');
+      const barEl = document.getElementById('goalStatsOverallBar');
+      const descEl = document.getElementById('goalStatsOverallDesc');
+      const listEl = document.getElementById('goalStatsList');
+      if (!pctEl || !barEl || !descEl || !listEl) return;
+
+      const goals = state.data.goals || [];
+      if (goals.length === 0 || !start || !end || start > end) {
+        pctEl.textContent = '0%';
+        barEl.style.width = '0%';
+        descEl.textContent = '완료 0회 / 예정 0회 · 목표별 시작일 기준 집계';
+        listEl.innerHTML = `<div class="text-xs text-zinc-500 py-2 text-center">등록된 목표가 없습니다.</div>`;
+        return;
+      }
+
+      const [sy, sm, sd] = start.split('-').map(Number);
+      const [ey, em, ed] = end.split('-').map(Number);
+      const startDt = new Date(sy, sm - 1, sd);
+      const endDt = new Date(ey, em - 1, ed);
+      const goalMap = {};
+      goals.forEach(g => { goalMap[g.id] = { goal: g, scheduled: 0, done: 0 }; });
+
+      let totalScheduled = 0;
+      let totalDone = 0;
+
+      for (let dt = new Date(startDt); dt <= endDt; dt.setDate(dt.getDate() + 1)) {
+        const ds = formatDate(dt);
+        const dow = dt.getDay();
+        const checked = (state.data.goalChecks && state.data.goalChecks[ds]) || [];
+        goals.forEach(g => {
+          if (g.createdAt && ds < g.createdAt) return;
+          const isDue = g.repeatType === 'daily' || (Array.isArray(g.days) && g.days.includes(dow));
+          if (!isDue) return;
+          goalMap[g.id].scheduled++;
+          totalScheduled++;
+          if (checked.includes(g.id)) {
+            goalMap[g.id].done++;
+            totalDone++;
+          }
+        });
+      }
+
+      const overallPct = totalScheduled > 0 ? Math.round((totalDone / totalScheduled) * 100) : 0;
+      pctEl.textContent = `${overallPct}%`;
+      barEl.style.width = `${overallPct}%`;
+      descEl.textContent = `완료 ${totalDone}회 / 예정 ${totalScheduled}회 · 목표별 시작일 기준 집계`;
+
+      // 조회 기간 종료일보다 나중에 시작한 목표나 예정 횟수가 0회인 목표는 상세 내역에서 제외
+      const activeEntries = Object.values(goalMap).filter(({ goal, scheduled }) => {
+        if (goal.createdAt && goal.createdAt > end) return false;
+        return scheduled > 0;
+      });
+
+      if (activeEntries.length === 0) {
+        listEl.innerHTML = `<div class="text-xs text-zinc-500 py-2 text-center">이 기간에 예정된 목표가 없습니다.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = activeEntries.map(({ goal, scheduled, done }) => {
+        const pct = scheduled > 0 ? Math.round((done / scheduled) * 100) : 0;
+        const gColor = goal.color || '#34d399';
+        let startBadge = '';
+        if (goal.createdAt) {
+          const [cy, cm, cd] = goal.createdAt.split('-').map(Number);
+          startBadge = `<span class="text-[9px] px-1.5 py-0.5 rounded bg-elevated border border-borderline text-zinc-400 shrink-0">${String(cy).slice(2)}.${cm}.${cd}~</span>`;
+        }
+        return `
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-[11px] gap-2">
+              <span class="flex items-center gap-1.5 min-w-0">
+                <span class="text-zinc-200 font-medium truncate">${escapeHtml(goal.title)}</span>
+                ${startBadge}
+              </span>
+              <span class="text-zinc-400 tabular-nums shrink-0">${done}/${scheduled} (${pct}%)</span>
+            </div>
+            <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+              <div class="h-full transition-all" style="width:${pct}%; background-color:${gColor}"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openStatsDetailAndScroll() {
+      state.statsDetailOpen = true;
+      const listEl = document.getElementById('statsListContainer');
+      const filterGroup = document.getElementById('statsListFilterGroup');
+      const toggleBtn = document.getElementById('toggleStatsDetailBtn');
+      if (listEl) listEl.classList.remove('hidden');
+      if (filterGroup) filterGroup.classList.remove('hidden');
+      if (toggleBtn) toggleBtn.textContent = '접기';
+      setTimeout(() => {
+        document.getElementById('activeCatFilterBar')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 60);
+    }
+
+    // 도넛(파이) 차트 렌더링
+    function renderPieChart(sortedEntries, chartTotal) {
+      const canvas = document.getElementById('donutChart');
+      if (!canvas || typeof Chart === 'undefined') return;
+      if (donutChartInstance) {
+        donutChartInstance.destroy();
+        donutChartInstance = null;
+      }
+
+      const isExp = state.statsChartType === 'expense';
+      const hasData = sortedEntries.length > 0 && chartTotal > 0;
+      const labels = hasData ? sortedEntries.map(e => e[0]) : ['데이터 없음'];
+      const values = hasData ? sortedEntries.map(e => e[1]) : [1];
+      const colors = hasData
+        ? sortedEntries.map((_, i) => CHART_COLORS[i % CHART_COLORS.length])
+        : ['#27272e'];
+
+      donutChartInstance = new Chart(canvas.getContext('2d'), {
+        type: 'doughnut',
+        data: {
+          labels,
+          datasets: [{
+            data: values,
+            backgroundColor: colors,
+            borderWidth: 2,
+            borderColor: '#111114',
+            hoverOffset: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '66%',
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              enabled: hasData,
+              callbacks: {
+                label: (ctx) => {
+                  const val = ctx.parsed || 0;
+                  const pct = chartTotal > 0 ? Math.round((val / chartTotal) * 100) : 0;
+                  return ` ${ctx.label}: ${formatWon(val)}원 (${pct}%)`;
+                }
+              }
+            },
+            donutCenterText: {
+              subText: isExp ? '총 지출' : '총 수입',
+              mainText: hasData ? `${formatWon(chartTotal)}원` : '0원'
+            }
+          },
+          onClick: (_, elements) => {
+            if (!hasData || !elements || !elements.length) return;
+            const cat = labels[elements[0].index];
+            const isSelecting = state.statsSelectedCat !== cat;
+            state.statsSelectedCat = isSelecting ? cat : null;
+            if (isSelecting) openStatsDetailAndScroll();
+            renderStatsView();
+          }
+        },
+        plugins: [donutCenterTextPlugin]
+      });
+    }
+
+    // 차트 카테고리 범례 렌더링
+    function renderChartLegend(sortedEntries, chartTotal) {
+      const legendEl = document.getElementById('chartLegendList');
+      if (!legendEl) return;
+      if (sortedEntries.length === 0 || chartTotal <= 0) {
+        legendEl.innerHTML = `<div class="text-center text-xs text-zinc-500 py-3">해당 기간에 내역이 없습니다.</div>`;
+        return;
+      }
+
+      legendEl.innerHTML = sortedEntries.map(([cat, amount], idx) => {
+        const pct = Math.round((amount / chartTotal) * 100);
+        const color = CHART_COLORS[idx % CHART_COLORS.length];
+        const isSelected = state.statsSelectedCat === cat;
+        return `
+          <button type="button" data-legend-cat="${escapeHtml(cat)}" class="w-full flex items-center justify-between p-2 rounded-xl border transition ${isSelected ? 'bg-elevated border-white' : 'bg-transparent border-transparent hover:bg-elevated/60'}">
+            <span class="flex items-center gap-2 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${color}"></span>
+              <span class="text-xs font-medium text-zinc-200 truncate">${escapeHtml(cat)}</span>
+              <span class="text-[11px] text-zinc-500 tabular-nums">${pct}%</span>
+            </span>
+            <span class="text-xs font-semibold text-white tabular-nums shrink-0">${formatWon(amount)}원</span>
+          </button>
+        `;
+      }).join('');
+
+      legendEl.querySelectorAll('[data-legend-cat]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cat = btn.dataset.legendCat;
+          const isSelecting = state.statsSelectedCat !== cat;
+          state.statsSelectedCat = isSelecting ? cat : null;
+          if (isSelecting) openStatsDetailAndScroll();
+          renderStatsView();
+        });
+      });
+    }
+
     function renderStatsList(budgets, events) {
       const filterBar = document.getElementById('activeCatFilterBar');
       if (state.statsSelectedCat) {
@@ -2132,7 +2329,8 @@
           subCat: existing ? existing.subCat || '' : '',
           color: goalColorInput.value || '#34d399',
           repeatType: isDaily ? 'daily' : 'days',
-          days: selectedDays.length ? selectedDays.sort() : [0,1,2,3,4,5,6]
+          days: selectedDays.length ? selectedDays.sort() : [0,1,2,3,4,5,6],
+          createdAt: existing && existing.createdAt ? existing.createdAt : formatDate(new Date())
         };
         if (existing) {
           const idx = state.data.goals.findIndex(x => x.id === existing.id);
