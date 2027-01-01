@@ -43,6 +43,10 @@
     .no-scrollbar{-ms-overflow-style:none;scrollbar-width:none}
     @keyframes slideUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
     @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+    @keyframes calSlideNext{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:translateX(0)}}
+    @keyframes calSlidePrev{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:translateX(0)}}
+    .cal-slide-next{animation:calSlideNext .24s cubic-bezier(.22,1,.36,1)}
+    .cal-slide-prev{animation:calSlidePrev .24s cubic-bezier(.22,1,.36,1)}
     .sheet-enter{animation:slideUp .25s cubic-bezier(.22,1,.36,1) forwards}
     .backdrop-enter{animation:fadeIn .2s ease-out forwards}
     input[type="time"]::-webkit-calendar-picker-indicator,input[type="date"]::-webkit-calendar-picker-indicator{filter:invert(1);opacity:.75}
@@ -1156,6 +1160,16 @@
       let dragCurrentDate = null;
       let dragMoved = false;
       let skipNextClick = false;
+      let longPressTimer = null;
+      let touchStartX = 0;
+      let touchStartY = 0;
+
+      const cancelLongPress = () => {
+        if (longPressTimer) {
+          clearTimeout(longPressTimer);
+          longPressTimer = null;
+        }
+      };
 
       const clearDragUI = () => {
         grid.querySelectorAll('.cal-cell-selected').forEach(el => el.classList.remove('cal-cell-selected'));
@@ -1184,6 +1198,7 @@
         updateDragUI();
       };
       const endDrag = () => {
+        cancelLongPress();
         if (!isDragging) return;
         const s = dragStartDate, c = dragCurrentDate, moved = dragMoved;
         isDragging = false;
@@ -1219,19 +1234,74 @@
 
       grid.ontouchstart = (e) => {
         const cell = e.target.closest('.cal-cell');
-        if (cell && cell.dataset.date) startDrag(cell.dataset.date);
+        if (!cell || !cell.dataset.date || !e.touches || !e.touches[0]) return;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+        const targetDate = cell.dataset.date;
+        cancelLongPress();
+        // 0.3초(300ms) 길게 눌렀을 때만 드래그 선택 모드 진입
+        longPressTimer = setTimeout(() => {
+          startDrag(targetDate);
+          updateDragUI();
+          if (navigator.vibrate) navigator.vibrate(25);
+        }, 300);
       };
       grid.ontouchmove = (e) => {
-        if (!isDragging || !e.touches || !e.touches[0]) return;
+        if (!e.touches || !e.touches[0]) return;
+        // 길게 누르기 전에 손가락이 8px 이상 움직이면 스크롤/스와이프로 판단하고 드래그 취소
+        if (!isDragging) {
+          const dx = Math.abs(e.touches[0].clientX - touchStartX);
+          const dy = Math.abs(e.touches[0].clientY - touchStartY);
+          if (dx > 8 || dy > 8) cancelLongPress();
+          return;
+        }
         const el = document.elementFromPoint(e.touches[0].clientX, e.touches[0].clientY);
         const cell = el ? el.closest('.cal-cell') : null;
-        if (cell && cell.dataset.date && cell.dataset.date !== dragStartDate) {
+        if (cell && cell.dataset.date) {
           e.preventDefault();
           moveDrag(cell.dataset.date);
         }
       };
-      grid.ontouchend = endDrag;
-      grid.ontouchcancel = () => { isDragging = false; dragMoved = false; clearDragUI(); };
+      grid.ontouchend = (e) => {
+        // 드래그 일정 추가 모드가 아닐 때 좌우 스와이프(50px 이상)로 월 이동
+        if (!isDragging && e.changedTouches && e.changedTouches[0]) {
+          const endX = e.changedTouches[0].clientX;
+          const endY = e.changedTouches[0].clientY;
+          const diffX = endX - touchStartX;
+          const diffY = endY - touchStartY;
+          if (Math.abs(diffX) > 50 && Math.abs(diffX) > Math.abs(diffY) * 1.5) {
+            cancelLongPress();
+            skipNextClick = true;
+            if (diffX < 0) {
+              // 왼쪽으로 스와이프 -> 다음 달
+              state.currentMonth++;
+              if (state.currentMonth > 11) { state.currentMonth = 0; state.currentYear++; }
+              renderHeaderAndSummary();
+              renderCalendar();
+              animateCalendarGrid('next');
+            } else {
+              // 오른쪽으로 스와이프 -> 이전 달
+              state.currentMonth--;
+              if (state.currentMonth < 0) { state.currentMonth = 11; state.currentYear--; }
+              renderHeaderAndSummary();
+              renderCalendar();
+              animateCalendarGrid('prev');
+            }
+            return;
+          }
+        }
+        endDrag();
+      };
+      grid.ontouchcancel = () => { cancelLongPress(); isDragging = false; dragMoved = false; clearDragUI(); };
+    }
+
+    function animateCalendarGrid(dir) {
+      const grid = document.getElementById('calendarGrid');
+      if (!grid) return;
+      grid.classList.remove('cal-slide-next', 'cal-slide-prev');
+      // 브라우저 리플로우를 유도해 연속으로 넘겨도 애니메이션이 매번 실행되게 함
+      void grid.offsetWidth;
+      grid.classList.add(dir === 'next' ? 'cal-slide-next' : 'cal-slide-prev');
     }
 
     // =========================================================================
@@ -2330,6 +2400,7 @@
       if (state.currentMonth < 0) { state.currentMonth = 11; state.currentYear--; }
       renderHeaderAndSummary();
       renderCalendar();
+      animateCalendarGrid('prev');
     });
 
     document.getElementById('nextMonthBtn').addEventListener('click', () => {
@@ -2337,6 +2408,7 @@
       if (state.currentMonth > 11) { state.currentMonth = 0; state.currentYear++; }
       renderHeaderAndSummary();
       renderCalendar();
+      animateCalendarGrid('next');
     });
 
     document.getElementById('navCalendarBtn').addEventListener('click', () => switchTab('calendar'));
