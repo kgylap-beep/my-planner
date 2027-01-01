@@ -1,0 +1,18 @@
+{
+  "name": "올블랙 비서 - 캘린더 & 가계부",
+  "short_name": "올블랙 비서",
+  "description": "일정관리, 가계부, 목표, 일기를 한곳에서 관리하는 개인 비서 앱",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#060b18",
+  "theme_color": "#060b18",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/2693/2693507.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
