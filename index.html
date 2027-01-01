@@ -601,12 +601,14 @@
         const repText = g.repeatType === 'daily'
           ? '매일'
           : (g.days || []).map(d => DAY_LABELS[d]).join(', ') + '요일';
+        const gColor = g.color || '#34d399';
         return `
           <div data-goal-id="${g.id}" class="goal-drag-item flex items-center justify-between bg-elevated border border-borderline rounded-xl p-3 gap-2 transition select-none">
             <div class="flex items-center gap-2.5 min-w-0">
               <div class="goal-drag-handle text-zinc-500 hover:text-zinc-300 cursor-grab active:cursor-grabbing touch-none shrink-0 py-1 px-0.5" title="드래그하여 순서 변경">
                 <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>
               </div>
+              <div class="w-1.5 h-8 rounded-full shrink-0" style="background-color:${gColor}"></div>
               <div class="min-w-0">
                 <div class="flex items-center gap-1.5 flex-wrap">
                   ${isByDay ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-surface border border-borderline text-zinc-300">${escapeHtml(g.mainCat)}</span>` : ''}
@@ -1557,7 +1559,7 @@
                 <span class="text-[11px] font-semibold tabular-nums shrink-0 ${pct === 100 ? 'text-emerald-400' : 'text-zinc-300'}">${done}/${scheduled} (${pct}%)</span>
               </div>
               <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                <div class="h-full ${pct === 100 ? 'bg-emerald-400' : 'bg-blue-400'} transition-all" style="width:${pct}%"></div>
+                <div class="h-full transition-all" style="width:${pct}%; background-color:${goal.color || (pct === 100 ? '#34d399' : '#60a5fa')}"></div>
               </div>
             </div>`;
         }).join('');
@@ -1832,13 +1834,14 @@
         ? `<div class="text-xs text-zinc-500 py-2">예정된 목표가 없습니다.</div>`
         : scheduledGoals.map(g => {
             const done = checkedIds.includes(g.id);
+            const gColor = g.color || '#34d399';
             return `
-              <button type="button" onclick="toggleGoalCheck('${dateStr}', '${g.id}')" class="w-full flex items-center justify-between p-2.5 rounded-xl border transition ${done ? 'bg-emerald-500/10 border-emerald-500/40' : 'bg-elevated border-borderline hover:border-slate-500'}">
+              <button type="button" onclick="toggleGoalCheck('${dateStr}', '${g.id}')" class="w-full flex items-center justify-between p-2.5 rounded-xl border transition ${done ? 'bg-elevated border-borderline' : 'bg-elevated border-borderline hover:border-slate-500'}" style="${done ? `border-color:${gColor}66; background-color:${gColor}1a;` : ''}">
                 <span class="flex items-center gap-2 min-w-0">
-                  <span class="w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${done ? 'bg-emerald-400 border-emerald-400 text-black' : 'border-zinc-500'}">
+                  <span class="w-4 h-4 rounded-full border flex items-center justify-center shrink-0" style="${done ? `background-color:${gColor}; border-color:${gColor}; color:#000;` : `border-color:${gColor}99;`}">
                     ${done ? '<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>' : ''}
                   </span>
-                  <span class="text-xs font-medium truncate ${done ? 'text-emerald-300 line-through' : 'text-white'}">${escapeHtml(g.title)}</span>
+                  <span class="text-xs font-medium truncate ${done ? 'text-zinc-300 line-through' : 'text-white'}">${escapeHtml(g.title)}</span>
                 </span>
                 <span class="text-[10px] text-zinc-400 shrink-0">${escapeHtml(g.mainCat)}</span>
               </button>`;
@@ -1897,6 +1900,7 @@
       const endDate = existing ? (existing.endDate || existing.date) : (endDateStr || dateStr);
       const selectedColor = existing ? existing.color : PRESET_COLORS[0];
       const isDragAdd = !existing && Boolean(endDateStr && endDateStr !== dateStr);
+      const recentColors = getRecentColors();
 
       sheetContent.innerHTML = `
         <div class="flex items-center justify-between mb-4">
@@ -1922,12 +1926,23 @@
             <input id="evStartTime" type="time" value="${existing ? existing.startTime || '09:00' : '09:00'}" class="w-full bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white" />
             <input id="evEndTime" type="time" value="${existing ? existing.endTime || '10:00' : '10:00'}" class="w-full bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white" />
           </div>
-          <div>
-            <label class="text-[11px] text-zinc-400 block mb-1.5">색상</label>
-            <div class="flex items-center gap-2">
-              ${PRESET_COLORS.map(c => `<button type="button" data-evcolor="${c}" class="w-7 h-7 rounded-full border-2 ${c === selectedColor ? 'border-white scale-110' : 'border-transparent'} transition" style="background:${c}"></button>`).join('')}
+          <div class="space-y-2">
+            <label class="text-[11px] text-zinc-400 block">색상</label>
+            <div class="flex items-center gap-2 flex-wrap">
+              ${PRESET_COLORS.map(c => `<button type="button" data-evcolor="${c}" class="w-7 h-7 rounded-full border-2 ${c.toLowerCase() === selectedColor.toLowerCase() ? 'border-white scale-110' : 'border-transparent'} transition" style="background:${c}"></button>`).join('')}
+              <label class="relative w-7 h-7 rounded-full overflow-hidden border border-borderline cursor-pointer shrink-0 flex items-center justify-center bg-elevated" title="사용자 지정 색상">
+                <input id="evCustomColor" type="color" value="${/^#[0-9a-fA-F]{6}$/.test(selectedColor) ? selectedColor : '#38bdf8'}" class="w-8 h-8 cursor-pointer" />
+              </label>
               <input id="evColorInput" type="hidden" value="${selectedColor}" />
             </div>
+            ${recentColors.length > 0 ? `
+              <div class="pt-1">
+                <span class="text-[10px] text-zinc-500 block mb-1.5">최근 사용 색상</span>
+                <div class="flex items-center gap-2 flex-wrap">
+                  ${recentColors.map(c => `<button type="button" data-evcolor="${c}" class="w-6 h-6 rounded-full border-2 ${c.toLowerCase() === selectedColor.toLowerCase() ? 'border-white scale-110' : 'border-borderline'} transition" style="background:${c}"></button>`).join('')}
+                </div>
+              </div>
+            ` : ''}
           </div>
           <textarea id="evMemo" rows="2" placeholder="메모 (선택)" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white">${escapeHtml(existing ? existing.memo || '' : '')}</textarea>
           <button type="submit" class="w-full py-3 rounded-xl bg-white text-black text-sm font-bold hover:bg-zinc-200 transition">저장</button>
@@ -1940,13 +1955,25 @@
       allDayChk.addEventListener('change', () => timeRow.classList.toggle('hidden', allDayChk.checked));
 
       const colorInput = document.getElementById('evColorInput');
-      sheetContent.querySelectorAll('[data-evcolor]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          colorInput.value = btn.dataset.evcolor;
-          sheetContent.querySelectorAll('[data-evcolor]').forEach(b => b.classList.remove('border-white', 'scale-110'));
-          btn.classList.add('border-white', 'scale-110');
+      const customColorPicker = document.getElementById('evCustomColor');
+      const syncColorSelection = (color) => {
+        const lower = String(color || '').toLowerCase();
+        colorInput.value = color;
+        if (customColorPicker && /^#[0-9a-fA-F]{6}$/.test(color)) customColorPicker.value = color;
+        sheetContent.querySelectorAll('[data-evcolor]').forEach(b => {
+          const isMatch = b.dataset.evcolor.toLowerCase() === lower;
+          b.classList.toggle('border-white', isMatch);
+          b.classList.toggle('scale-110', isMatch);
+          if (!isMatch) b.classList.add('border-transparent');
         });
+      };
+
+      sheetContent.querySelectorAll('[data-evcolor]').forEach(btn => {
+        btn.addEventListener('click', () => syncColorSelection(btn.dataset.evcolor));
       });
+      if (customColorPicker) {
+        customColorPicker.addEventListener('input', (e) => syncColorSelection(e.target.value));
+      }
 
       document.getElementById('eventForm').addEventListener('submit', (e) => {
         e.preventDefault();
@@ -1970,6 +1997,7 @@
         } else {
           state.data.events.push(payload);
         }
+        saveRecentColor(payload.color);
         saveData();
         refreshVisible();
         openDateSheet(sDate);
@@ -2101,6 +2129,8 @@
       const existing = goalId ? (state.data.goals || []).find(g => g.id === goalId) : null;
       const gCats = state.data.goalCategories || [];
       let selectedDays = existing && Array.isArray(existing.days) ? [...existing.days] : [0,1,2,3,4,5,6];
+      const selectedColor = (existing && existing.color) ? existing.color : PRESET_COLORS[2];
+      const recentColors = getRecentColors();
 
       sheetContent.innerHTML = `
         <div class="flex items-center justify-between mb-4">
@@ -2116,10 +2146,49 @@
               ${DAY_LABELS.map((lbl, idx) => `<button type="button" data-gd="${idx}" class="flex-1 py-2 rounded-lg text-xs font-bold border transition ${selectedDays.includes(idx) ? 'bg-white text-black border-white' : 'bg-amoled text-zinc-400 border-borderline'}">${lbl}</button>`).join('')}
             </div>
           </div>
+          <div class="space-y-2">
+            <label class="text-[11px] text-zinc-400 block">색상</label>
+            <div class="flex items-center gap-2 flex-wrap">
+              ${PRESET_COLORS.map(c => `<button type="button" data-goalcolor="${c}" class="w-7 h-7 rounded-full border-2 ${c.toLowerCase() === selectedColor.toLowerCase() ? 'border-white scale-110' : 'border-transparent'} transition" style="background:${c}"></button>`).join('')}
+              <label class="relative w-7 h-7 rounded-full overflow-hidden border border-borderline cursor-pointer shrink-0 flex items-center justify-center bg-elevated" title="사용자 지정 색상">
+                <input id="goalCustomColor" type="color" value="${/^#[0-9a-fA-F]{6}$/.test(selectedColor) ? selectedColor : '#34d399'}" class="w-8 h-8 cursor-pointer" />
+              </label>
+              <input id="goalColorInput" type="hidden" value="${selectedColor}" />
+            </div>
+            ${recentColors.length > 0 ? `
+              <div class="pt-1">
+                <span class="text-[10px] text-zinc-500 block mb-1.5">최근 사용 색상</span>
+                <div class="flex items-center gap-2 flex-wrap">
+                  ${recentColors.map(c => `<button type="button" data-goalcolor="${c}" class="w-6 h-6 rounded-full border-2 ${c.toLowerCase() === selectedColor.toLowerCase() ? 'border-white scale-110' : 'border-borderline'} transition" style="background:${c}"></button>`).join('')}
+                </div>
+              </div>
+            ` : ''}
+          </div>
           <button type="submit" class="w-full py-3 rounded-xl bg-white text-black text-sm font-bold hover:bg-zinc-200 transition">저장</button>
         </form>
       `;
       showSheet();
+
+      const goalColorInput = document.getElementById('goalColorInput');
+      const goalCustomColor = document.getElementById('goalCustomColor');
+      const syncGoalColor = (color) => {
+        const lower = String(color || '').toLowerCase();
+        goalColorInput.value = color;
+        if (goalCustomColor && /^#[0-9a-fA-F]{6}$/.test(color)) goalCustomColor.value = color;
+        sheetContent.querySelectorAll('[data-goalcolor]').forEach(b => {
+          const isMatch = b.dataset.goalcolor.toLowerCase() === lower;
+          b.classList.toggle('border-white', isMatch);
+          b.classList.toggle('scale-110', isMatch);
+          if (!isMatch) b.classList.add('border-transparent');
+        });
+      };
+
+      sheetContent.querySelectorAll('[data-goalcolor]').forEach(btn => {
+        btn.addEventListener('click', () => syncGoalColor(btn.dataset.goalcolor));
+      });
+      if (goalCustomColor) {
+        goalCustomColor.addEventListener('input', (e) => syncGoalColor(e.target.value));
+      }
 
       sheetContent.querySelectorAll('[data-gd]').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -2138,6 +2207,7 @@
           title: document.getElementById('goalTitle').value.trim(),
           mainCat: document.getElementById('goalMainCat').value.trim() || '기타',
           subCat: existing ? existing.subCat || '' : '',
+          color: goalColorInput.value || '#34d399',
           repeatType: isDaily ? 'daily' : 'days',
           days: selectedDays.length ? selectedDays.sort() : [0,1,2,3,4,5,6]
         };
@@ -2147,6 +2217,7 @@
         } else {
           state.data.goals.push(payload);
         }
+        saveRecentColor(payload.color);
         saveData();
         renderGoalsTab();
         refreshVisible();
