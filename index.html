@@ -855,15 +855,43 @@
     const sheetContent = document.getElementById('sheetContent');
     const sheetHandle = document.getElementById('sheetHandle');
 
-    function showSheet() { sheetContainer.classList.remove('hidden'); }
-    function closeSheet() { sheetContainer.classList.add('hidden'); }
+    let isSheetHistoryPushed = false;
 
-    sheetBackdrop.addEventListener('click', closeSheet);
-    sheetHandle.addEventListener('click', closeSheet);
+    function showSheet() {
+      const wasHidden = sheetContainer.classList.contains('hidden');
+      sheetContainer.classList.remove('hidden');
+      // 시트가 새로 열릴 때만 브라우저 히스토리 상태를 추가해 휴대폰 뒤로가기 버튼으로 닫을 수 있게 함
+      if (wasHidden && !isSheetHistoryPushed) {
+        history.pushState({ sheetOpen: true }, '');
+        isSheetHistoryPushed = true;
+      }
+    }
+
+    function closeSheet(fromPopState = false) {
+      if (sheetContainer.classList.contains('hidden')) return;
+      sheetContainer.classList.add('hidden');
+      if (isSheetHistoryPushed) {
+        isSheetHistoryPushed = false;
+        // 화면의 X/배경 버튼으로 닫은 경우, 쌓아둔 히스토리 1단계를 되돌려 다음 뒤로가기가 정상 동작하게 함
+        if (!fromPopState && history.state && history.state.sheetOpen) {
+          history.back();
+        }
+      }
+    }
+
+    window.addEventListener('popstate', () => {
+      if (!sheetContainer.classList.contains('hidden')) {
+        closeSheet(true);
+      } else {
+        isSheetHistoryPushed = false;
+      }
+    });
+
+    sheetBackdrop.addEventListener('click', () => closeSheet());
+    sheetHandle.addEventListener('click', () => closeSheet());
 
     window.openSearchSheet = function() {
-      let searchScope = 'all'; // 'all' | 'event' | 'budget' | 'diary'
-
+      let searchScope = 'all';
       sheetContent.innerHTML = `
         <div class="flex items-center justify-between mb-3">
           <h2 class="text-base font-bold text-white">통합 검색</h2>
@@ -872,22 +900,23 @@
           </button>
         </div>
         <div class="relative mb-3">
-          <input id="globalSearchInput" type="text" placeholder="일정, 가계부, 일기 내용 검색..." class="w-full bg-amoled border border-borderline rounded-2xl pl-4 pr-10 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-slate-500" autofocus />
-          <button id="clearSearchBtn" type="button" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white text-xs">지우기</button>
+          <input id="searchInput" type="text" placeholder="일정, 가계부, 일기 검색..." class="w-full bg-amoled border border-borderline rounded-2xl pl-4 pr-10 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-slate-500" />
+          <button id="clearSearchBtn" type="button" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
         </div>
-        <div id="searchScopeTabs" class="grid grid-cols-4 gap-1 bg-amoled p-1 rounded-xl border border-borderline mb-4 text-[11px]">
-          <button type="button" data-scope="all" class="search-scope-btn py-1.5 rounded-lg bg-elevated text-white font-semibold border border-borderline transition">전체</button>
-          <button type="button" data-scope="event" class="search-scope-btn py-1.5 rounded-lg text-zinc-400 hover:text-white font-semibold transition">일정</button>
-          <button type="button" data-scope="budget" class="search-scope-btn py-1.5 rounded-lg text-zinc-400 hover:text-white font-semibold transition">가계부</button>
-          <button type="button" data-scope="diary" class="search-scope-btn py-1.5 rounded-lg text-zinc-400 hover:text-white font-semibold transition">일기</button>
+        <div class="grid grid-cols-4 gap-1 bg-amoled p-1 rounded-xl border border-borderline text-[11px] mb-3">
+          <button type="button" data-scope="all" class="search-scope-btn py-1.5 rounded-lg font-semibold transition bg-elevated text-white border border-borderline">전체</button>
+          <button type="button" data-scope="event" class="search-scope-btn py-1.5 rounded-lg font-semibold transition text-zinc-400 hover:text-white">일정</button>
+          <button type="button" data-scope="budget" class="search-scope-btn py-1.5 rounded-lg font-semibold transition text-zinc-400 hover:text-white">가계부</button>
+          <button type="button" data-scope="diary" class="search-scope-btn py-1.5 rounded-lg font-semibold transition text-zinc-400 hover:text-white">일기</button>
         </div>
         <div id="searchResultsContainer" class="space-y-2 max-h-[55vh] overflow-y-auto no-scrollbar">
           <div class="py-8 text-center text-xs text-zinc-500">검색어를 입력하면 일정, 가계부, 일기를 바로 찾아드립니다.</div>
         </div>
       `;
       showSheet();
-
-      const input = document.getElementById('globalSearchInput');
+      const input = document.getElementById('searchInput');
       const clearBtn = document.getElementById('clearSearchBtn');
       const resultsEl = document.getElementById('searchResultsContainer');
       const scopeBtns = sheetContent.querySelectorAll('.search-scope-btn');
