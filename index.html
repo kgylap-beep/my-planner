@@ -49,6 +49,8 @@
     .cal-slide-prev{animation:calSlidePrev .24s cubic-bezier(.22,1,.36,1)}
     .sheet-enter{animation:slideUp .25s cubic-bezier(.22,1,.36,1) forwards}
     .backdrop-enter{animation:fadeIn .2s ease-out forwards}
+    input[type="date"],input[type="time"],select{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%}
+    input[type="date"]::-webkit-date-and-time-value{text-align:left}
     input[type="time"]::-webkit-calendar-picker-indicator,input[type="date"]::-webkit-calendar-picker-indicator{filter:invert(1);opacity:.75}
     input[type="color"]{-webkit-appearance:none;appearance:none;border:none;padding:0;background:transparent;cursor:pointer}
     input[type="color"]::-webkit-color-swatch-wrapper{padding:0}
@@ -1508,9 +1510,9 @@
       } else {
         box.innerHTML = `
           <div class="flex items-center gap-2">
-            <input id="statsCustomStart" type="date" value="${state.statsStartDate}" class="flex-1 bg-surface border border-borderline rounded-xl px-2.5 py-2 text-xs text-white" />
-            <span class="text-zinc-500 text-xs">~</span>
-            <input id="statsCustomEnd" type="date" value="${state.statsEndDate}" class="flex-1 bg-surface border border-borderline rounded-xl px-2.5 py-2 text-xs text-white" />
+            <input id="statsCustomStart" type="date" value="${state.statsStartDate}" class="flex-1 min-w-0 w-full h-[38px] bg-surface border border-borderline rounded-xl px-2.5 text-xs text-white" />
+            <span class="text-zinc-500 text-xs shrink-0">~</span>
+            <input id="statsCustomEnd" type="date" value="${state.statsEndDate}" class="flex-1 min-w-0 w-full h-[38px] bg-surface border border-borderline rounded-xl px-2.5 text-xs text-white" />
           </div>
         `;
         document.getElementById('statsCustomStart').addEventListener('change', (e) => {
@@ -2051,13 +2053,13 @@
         <form id="eventForm" class="space-y-3">
           <input id="evTitle" type="text" required placeholder="일정 제목" value="${escapeHtml(existing ? existing.title : '')}" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-white" />
           <div class="grid grid-cols-2 gap-2">
-            <div>
+            <div class="min-w-0">
               <label class="text-[11px] text-zinc-400 block mb-1">시작일</label>
-              <input id="evStartDate" type="date" value="${startDate}" class="w-full bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white" />
+              <input id="evStartDate" type="date" value="${startDate}" class="w-full min-w-0 h-[38px] bg-amoled border border-borderline rounded-xl px-3 text-xs text-white" />
             </div>
-            <div>
+            <div class="min-w-0">
               <label class="text-[11px] text-zinc-400 block mb-1">종료일</label>
-              <input id="evEndDate" type="date" value="${endDate}" class="w-full bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white" />
+              <input id="evEndDate" type="date" value="${endDate}" class="w-full min-w-0 h-[38px] bg-amoled border border-borderline rounded-xl px-3 text-xs text-white" />
             </div>
           </div>
           <label class="flex items-center gap-2 text-xs text-zinc-300">
@@ -2198,13 +2200,13 @@
               <button type="button" id="bTypeInc" class="py-2 rounded-lg text-xs font-bold transition ${bType === 'income' ? 'bg-elevated text-income border border-borderline' : 'text-zinc-400'}">수입</button>
             </div>
             <div class="grid grid-cols-2 gap-2">
-              <div>
+              <div class="min-w-0">
                 <label class="text-[11px] text-zinc-400 block mb-1">날짜</label>
-                <input id="bDateInput" type="date" value="${bDate}" required class="w-full bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white" />
+                <input id="bDateInput" type="date" value="${bDate}" required class="w-full min-w-0 h-[38px] bg-amoled border border-borderline rounded-xl px-3 text-xs text-white" />
               </div>
-              <div>
+              <div class="min-w-0">
                 <label class="text-[11px] text-zinc-400 block mb-1">결제수단</label>
-                <select id="bPaymentInput" class="w-full bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white">
+                <select id="bPaymentInput" class="w-full min-w-0 h-[38px] bg-amoled border border-borderline rounded-xl px-3 text-xs text-white">
                   ${PAYMENT_METHODS.map(pm => `<option value="${pm}" ${bPayment === pm ? 'selected' : ''}>${pm}</option>`).join('')}
                 </select>
               </div>
@@ -2213,7 +2215,7 @@
               <label class="text-[11px] text-zinc-400 block mb-1">금액 (원)</label>
               <input id="bAmountInput" type="number" min="0" step="1" required placeholder="0" value="${bAmount}" class="w-full bg-amoled border border-borderline rounded-xl px-3.5 py-2.5 text-sm font-semibold text-white placeholder-zinc-500 focus:outline-none focus:border-white tabular-nums" />
             </div>
-            <div class="space-y-2 bg-amoled/60 border border-borderline rounded-2xl p-3">
+            <div class="space-y-2 bg-amoled border border-borderline rounded-2xl p-3">
               <div class="flex items-center justify-between">
                 <label class="text-[11px] font-semibold text-zinc-400">분류</label>
                 <button type="button" id="openCatMgrFromBudget" class="text-[11px] font-semibold text-income hover:underline">+ 분류 관리</button>
