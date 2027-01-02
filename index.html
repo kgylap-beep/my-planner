@@ -410,6 +410,7 @@
         goalChecks: {
           [`${ym}-29`]: ['g_1', 'g_3']
         },
+        goalSkipDates: [],
         diaries: {}
       };
     }
@@ -422,6 +423,7 @@
         if (!parsed.events || !parsed.budgets || !parsed.categories) return getDefaultData();
         if (!parsed.goals) parsed.goals = [];
         if (!parsed.goalChecks) parsed.goalChecks = {};
+        if (!Array.isArray(parsed.goalSkipDates)) parsed.goalSkipDates = [];
         if (!parsed.diaries) parsed.diaries = {};
         if (!parsed.goalCategories) {
           parsed.goalCategories = [
@@ -565,6 +567,25 @@
     // =========================================================================
     // 4. 목표(루틴) 헬퍼 및 탭
     // =========================================================================
+    function isGoalSkippedDate(dateStr) {
+      return Array.isArray(state.data.goalSkipDates) && state.data.goalSkipDates.includes(dateStr);
+    }
+
+    window.toggleGoalSkipDate = function(dateStr) {
+      if (!Array.isArray(state.data.goalSkipDates)) state.data.goalSkipDates = [];
+      const idx = state.data.goalSkipDates.indexOf(dateStr);
+      if (idx > -1) {
+        state.data.goalSkipDates.splice(idx, 1);
+        showToast('목표 휴식일이 해제되었습니다.');
+      } else {
+        state.data.goalSkipDates.push(dateStr);
+        showToast('이날은 목표가 비활성화(휴식일)되었습니다.');
+      }
+      saveData();
+      refreshVisible();
+      openDateSheet(dateStr);
+    };
+
     function getGoalsForDate(dateStr) {
       const dow = getDayOfWeek(dateStr);
       return (state.data.goals || []).filter(g => {
@@ -575,12 +596,13 @@
     }
 
     function getGoalProgressForDate(dateStr) {
+      if (isGoalSkippedDate(dateStr)) return { total: 0, done: 0, pct: null, skipped: true };
       const scheduled = getGoalsForDate(dateStr);
-      if (scheduled.length === 0) return { total: 0, done: 0, pct: null };
+      if (scheduled.length === 0) return { total: 0, done: 0, pct: null, skipped: false };
       const checkedIds = state.data.goalChecks[dateStr] || [];
       const done = scheduled.filter(g => checkedIds.includes(g.id)).length;
       const pct = Math.round((done / scheduled.length) * 100);
-      return { total: scheduled.length, done, pct };
+      return { total: scheduled.length, done, pct, skipped: false };
     }
 
     window.toggleGoalCheck = function(dateStr, goalId) {
@@ -1163,9 +1185,18 @@
         });
 
         const goalProg = getGoalProgressForDate(cell.dateStr);
-        const goalBadge = (state.showGoals && goalProg.pct !== null)
-          ? `<span class="text-[8px] font-bold px-1 py-0.5 rounded ${goalProg.pct === 100 ? 'bg-emerald-500/20 text-emerald-400' : 'bg-elevated text-zinc-400'} tabular-nums">${goalProg.pct}%</span>`
-          : '';
+        const goalColorClass = goalProg.pct === 100
+          ? 'bg-emerald-500/20 text-emerald-400'
+          : goalProg.pct >= 50
+            ? 'bg-amber-500/15 text-amber-400'
+            : goalProg.pct > 0
+              ? 'bg-rose-500/15 text-rose-400'
+              : 'bg-elevated text-zinc-400';
+        const goalBadge = !state.showGoals ? '' : goalProg.skipped
+          ? `<span class="text-[9px] leading-none px-1 py-0.5 rounded bg-elevated" title="휴식일">😴</span>`
+          : goalProg.pct !== null
+            ? `<span class="text-[8px] font-bold px-1 py-0.5 rounded ${goalColorClass} tabular-nums">${goalProg.pct}%</span>`
+            : '';
         const hasDiary = !!(state.data.diaries && state.data.diaries[cell.dateStr] && state.data.diaries[cell.dateStr].content);
         const diaryDot = hasDiary ? `<span class="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block shrink-0" title="일기 있음"></span>` : '';
 
@@ -1744,6 +1775,7 @@
 
       for (let dt = new Date(startDt); dt <= endDt; dt.setDate(dt.getDate() + 1)) {
         const ds = formatDate(dt);
+        if (isGoalSkippedDate(ds)) continue;
         const dow = dt.getDay();
         const checked = (state.data.goalChecks && state.data.goalChecks[ds]) || [];
         goals.forEach(g => {
@@ -2061,6 +2093,7 @@
       const dayBudgets = state.data.budgets.filter(b => b.date === dateStr);
       const scheduledGoals = getGoalsForDate(dateStr);
       const checkedIds = (state.data.goalChecks && state.data.goalChecks[dateStr]) || [];
+      const isSkipped = isGoalSkippedDate(dateStr);
       const diary = (state.data.diaries && state.data.diaries[dateStr]) || null;
 
       let inc = 0, exp = 0;
@@ -2069,7 +2102,9 @@
         if (b.type === 'expense') exp += b.amount;
       });
 
-      const goalsHtml = scheduledGoals.length === 0
+      const goalsHtml = isSkipped
+        ? `<div class="text-xs text-zinc-400 py-3 px-3 text-center rounded-xl bg-elevated border border-dashed border-borderline">이날은 목표가 비활성화(휴식일)되어<br>달성률 통계에서 제외됩니다.</div>`
+        : scheduledGoals.length === 0
         ? `<div class="text-xs text-zinc-500 py-2">예정된 목표가 없습니다.</div>`
         : scheduledGoals.map(g => {
             const done = checkedIds.includes(g.id);
@@ -2118,7 +2153,12 @@
           </div>
 
           <div>
-            <div class="text-xs font-bold text-zinc-400 mb-2">오늘의 목표 (${checkedIds.filter(id => scheduledGoals.some(g => g.id === id)).length}/${scheduledGoals.length})</div>
+            <div class="flex items-center justify-between mb-2">
+              <div class="text-xs font-bold text-zinc-400">오늘의 목표 ${isSkipped ? '<span class="text-zinc-500 font-normal">(휴식일)</span>' : `(${checkedIds.filter(id => scheduledGoals.some(g => g.id === id)).length}/${scheduledGoals.length})`}</div>
+              <button type="button" onclick="toggleGoalSkipDate('${dateStr}')" class="px-2.5 py-1 rounded-lg text-[10px] font-semibold border transition active:scale-95 ${isSkipped ? 'bg-white text-black border-white' : 'bg-elevated text-zinc-300 border-borderline hover:text-white'}">
+                ${isSkipped ? '휴식 해제' : '오늘 목표 쉬기'}
+              </button>
+            </div>
             <div class="space-y-1.5">${goalsHtml}</div>
           </div>
 
