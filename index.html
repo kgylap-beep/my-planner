@@ -1546,18 +1546,33 @@
         </form>
         <div class="space-y-2 max-h-[52vh] overflow-y-auto no-scrollbar">
           ${list.map(c => `
-            <div class="bg-surface border border-borderline rounded-2xl p-3 space-y-2">
-              <div class="flex items-center justify-between">
-                <span class="text-sm font-bold text-white">${escapeHtml(c.name)}</span>
-                <button type="button" data-del-main="${c.id}" class="text-[11px] text-zinc-500 hover:text-red-400">삭제</button>
+            <div class="bg-surface border border-borderline rounded-2xl p-3 space-y-2" data-cat-card="${c.id}">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0 flex-1" data-main-view="${c.id}">
+                  <span class="text-sm font-bold text-white truncate">${escapeHtml(c.name)}</span>
+                </div>
+                <div class="hidden flex items-center gap-1.5 flex-1" data-main-edit="${c.id}">
+                  <input type="text" data-main-edit-input="${c.id}" value="${escapeHtml(c.name)}" class="flex-1 min-w-0 bg-amoled border border-white/40 rounded-lg px-2 py-1 text-xs text-white focus:outline-none focus:border-white" />
+                  <button type="button" data-save-main="${c.id}" class="px-2 py-1 rounded-lg bg-white text-black text-[11px] font-bold shrink-0">저장</button>
+                  <button type="button" data-cancel-main="${c.id}" class="px-1.5 py-1 text-[11px] text-zinc-400 hover:text-white shrink-0">취소</button>
+                </div>
+                <div class="flex items-center gap-2 shrink-0" data-main-actions="${c.id}">
+                  <button type="button" data-edit-main="${c.id}" class="text-[11px] text-zinc-400 hover:text-white">수정</button>
+                  <button type="button" data-del-main="${c.id}" class="text-[11px] text-zinc-500 hover:text-red-400">삭제</button>
+                </div>
               </div>
               <div class="flex flex-wrap gap-1.5">
                 ${(c.subs || []).map(s => `
-                  <span class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-lg bg-elevated border border-borderline text-zinc-300">
-                    ${escapeHtml(s)}
-                    <button type="button" data-del-sub="${c.id}::${escapeHtml(s)}" class="text-zinc-500 hover:text-red-400 ml-0.5">×</button>
+                  <span class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-lg bg-elevated border border-borderline text-zinc-300" data-sub-chip="${c.id}::${escapeHtml(s)}">
+                    <button type="button" data-edit-sub="${c.id}::${escapeHtml(s)}" class="hover:text-white transition" title="눌러서 이름 수정">${escapeHtml(s)}</button>
+                    <button type="button" data-del-sub="${c.id}::${escapeHtml(s)}" class="text-zinc-500 hover:text-red-400 ml-0.5" title="삭제">×</button>
                   </span>
                 `).join('')}
+              </div>
+              <div class="hidden flex items-center gap-1.5 pt-1" data-sub-edit-row="${c.id}">
+                <input type="text" data-sub-edit-input="${c.id}" placeholder="수정할 소분류 이름" class="flex-1 min-w-0 bg-amoled border border-white/40 rounded-lg px-2.5 py-1.5 text-[11px] text-white focus:outline-none focus:border-white" />
+                <button type="button" data-save-sub="${c.id}" class="px-2.5 py-1.5 rounded-lg bg-white text-black text-[11px] font-bold shrink-0">저장</button>
+                <button type="button" data-cancel-sub="${c.id}" class="px-2 py-1.5 text-[11px] text-zinc-400 hover:text-white shrink-0">취소</button>
               </div>
               <div class="flex gap-1.5 pt-1">
                 <input type="text" data-sub-input="${c.id}" placeholder="소분류 추가" class="flex-1 bg-amoled border border-borderline rounded-lg px-2.5 py-1.5 text-[11px] text-white placeholder-zinc-500 focus:outline-none focus:border-slate-500" />
@@ -1582,6 +1597,46 @@
         renderCategoryManager(mount, onBack);
         showToast(`'${name}' 대분류가 추가되었습니다.`);
       });
+      // 대분류 수정 열기 / 취소 / 저장
+      mount.querySelectorAll('[data-edit-main]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.editMain;
+          mount.querySelector(`[data-main-view="${id}"]`)?.classList.add('hidden');
+          mount.querySelector(`[data-main-actions="${id}"]`)?.classList.add('hidden');
+          mount.querySelector(`[data-main-edit="${id}"]`)?.classList.remove('hidden');
+          const inp = mount.querySelector(`[data-main-edit-input="${id}"]`);
+          if (inp) { inp.focus(); inp.select(); }
+        });
+      });
+      mount.querySelectorAll('[data-cancel-main]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.cancelMain;
+          mount.querySelector(`[data-main-view="${id}"]`)?.classList.remove('hidden');
+          mount.querySelector(`[data-main-actions="${id}"]`)?.classList.remove('hidden');
+          mount.querySelector(`[data-main-edit="${id}"]`)?.classList.add('hidden');
+        });
+      });
+      mount.querySelectorAll('[data-save-main]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.saveMain;
+          const target = list.find(c => c.id === id);
+          const inp = mount.querySelector(`[data-main-edit-input="${id}"]`);
+          const newName = inp ? inp.value.trim() : '';
+          if (!target || !newName) return;
+          if (newName === target.name) { renderCategoryManager(mount, onBack); return; }
+          if (list.some(c => c.id !== id && c.name === newName)) { showToast('이미 존재하는 대분류입니다.'); return; }
+          const oldName = target.name;
+          target.name = newName;
+          // 기존 가계부 내역의 대분류 이름도 함께 갱신
+          (state.data.budgets || []).forEach(b => {
+            if (b.type === type && b.mainCat === oldName) b.mainCat = newName;
+          });
+          saveData();
+          refreshVisible();
+          renderCategoryManager(mount, onBack);
+          showToast(`'${newName}'(으)로 수정되었습니다.`);
+        });
+      });
       mount.querySelectorAll('[data-del-main]').forEach(btn => {
         btn.addEventListener('click', () => {
           const id = btn.dataset.delMain;
@@ -1605,6 +1660,47 @@
           saveData();
           renderCategoryManager(mount, onBack);
           showToast(`'${subName}' 소분류가 추가되었습니다.`);
+        });
+      });
+      // 소분류 수정 열기 / 취소 / 저장
+      const editingSubMap = {};
+      mount.querySelectorAll('[data-edit-sub]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [id, oldSub] = btn.dataset.editSub.split('::');
+          editingSubMap[id] = oldSub;
+          const row = mount.querySelector(`[data-sub-edit-row="${id}"]`);
+          const inp = mount.querySelector(`[data-sub-edit-input="${id}"]`);
+          if (row) row.classList.remove('hidden');
+          if (inp) { inp.value = oldSub; inp.focus(); inp.select(); }
+        });
+      });
+      mount.querySelectorAll('[data-cancel-sub]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.cancelSub;
+          delete editingSubMap[id];
+          mount.querySelector(`[data-sub-edit-row="${id}"]`)?.classList.add('hidden');
+        });
+      });
+      mount.querySelectorAll('[data-save-sub]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.saveSub;
+          const oldSub = editingSubMap[id];
+          const target = list.find(c => c.id === id);
+          const inp = mount.querySelector(`[data-sub-edit-input="${id}"]`);
+          const newSub = inp ? inp.value.trim() : '';
+          if (!target || !oldSub || !newSub) return;
+          if (newSub === oldSub) { renderCategoryManager(mount, onBack); return; }
+          if ((target.subs || []).includes(newSub)) { showToast('이미 존재하는 소분류입니다.'); return; }
+          const idx = target.subs.indexOf(oldSub);
+          if (idx > -1) target.subs[idx] = newSub;
+          // 기존 가계부 내역의 소분류 이름도 함께 갱신
+          (state.data.budgets || []).forEach(b => {
+            if (b.type === type && b.mainCat === target.name && b.subCat === oldSub) b.subCat = newSub;
+          });
+          saveData();
+          refreshVisible();
+          renderCategoryManager(mount, onBack);
+          showToast(`'${newSub}'(으)로 수정되었습니다.`);
         });
       });
       mount.querySelectorAll('[data-del-sub]').forEach(btn => {
