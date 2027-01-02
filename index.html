@@ -377,6 +377,46 @@
         </div>
       </div>
     </div>
+
+    <!-- 커스텀 앱 전용 컬러 피커 팝업 모달 (앱 테마 연동) -->
+    <div id="colorPickerOverlay" class="hidden fixed inset-0 z-[75] flex items-center justify-center p-4">
+      <div id="colorPickerBackdrop" class="fixed inset-0 bg-black/60 backdrop-enter"></div>
+      <div class="relative w-full max-w-[300px] bg-surface border border-borderline rounded-3xl p-4 shadow-2xl z-10 space-y-3.5">
+        <div class="flex items-center justify-between">
+          <span class="text-sm font-bold text-white">색상 선택</span>
+          <button type="button" id="cpCloseTopBtn" class="p-1 rounded-full bg-elevated border border-borderline text-zinc-400 hover:text-white transition" aria-label="닫기">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <!-- 채도/명도 선택 보드 (터치/드래그) -->
+        <div id="cpSvBoard" class="relative w-full h-44 rounded-2xl overflow-hidden cursor-crosshair touch-none border border-borderline" style="background-color:hsl(160, 100%, 50%)">
+          <div class="absolute inset-0" style="background:linear-gradient(to right, #ffffff, rgba(255,255,255,0))"></div>
+          <div class="absolute inset-0" style="background:linear-gradient(to top, #000000, rgba(0,0,0,0))"></div>
+          <div id="cpSvThumb" class="absolute w-5 h-5 -ml-2.5 -mt-2.5 rounded-full border-2 border-white shadow-md pointer-events-none" style="left:75%; top:20%; background:#34d399"></div>
+        </div>
+
+        <!-- 색상(Hue) 슬라이더 -->
+        <div id="cpHueSlider" class="relative w-full h-5 rounded-full cursor-pointer touch-none border border-borderline" style="background:linear-gradient(to right, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000)">
+          <div id="cpHueThumb" class="absolute top-1/2 -translate-y-1/2 -ml-2.5 w-5 h-5 rounded-full bg-white border-2 border-black/20 shadow pointer-events-none" style="left:44%"></div>
+        </div>
+
+        <!-- 미리보기 + HEX 코드 입력 -->
+        <div class="flex items-center gap-2.5 bg-amoled border border-borderline rounded-2xl p-2">
+          <div id="cpPreviewSwatch" class="w-9 h-9 rounded-xl shrink-0 border border-borderline" style="background:#34d399"></div>
+          <div class="flex-1 min-w-0">
+            <label for="cpHexInput" class="block text-[10px] text-zinc-400 mb-0.5">HEX 코드</label>
+            <input id="cpHexInput" type="text" maxlength="7" value="#34D399" class="w-full bg-transparent text-xs font-mono font-bold text-white uppercase focus:outline-none" />
+          </div>
+        </div>
+
+        <!-- 버튼 -->
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button type="button" id="cpCancelBtn" class="py-2.5 rounded-xl bg-elevated border border-borderline text-xs font-bold text-zinc-300 hover:text-white active:scale-95 transition">취소</button>
+          <button type="button" id="cpApplyBtn" class="py-2.5 rounded-xl bg-white text-black text-xs font-bold hover:opacity-90 active:scale-95 transition">적용</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script>
@@ -2927,6 +2967,156 @@
         e.preventDefault();
         input.blur();
         openMiniCal(input);
+      });
+    })();
+
+    // =========================================================================
+    // 12. 전용 커스텀 컬러 피커 팝업 (기존 기능 변경 없이 input[type="color"] 연동)
+    // =========================================================================
+    (function initCustomColorPicker() {
+      const overlay = document.getElementById('colorPickerOverlay');
+      const backdrop = document.getElementById('colorPickerBackdrop');
+      const closeTopBtn = document.getElementById('cpCloseTopBtn');
+      const cancelBtn = document.getElementById('cpCancelBtn');
+      const applyBtn = document.getElementById('cpApplyBtn');
+      const svBoard = document.getElementById('cpSvBoard');
+      const svThumb = document.getElementById('cpSvThumb');
+      const hueSlider = document.getElementById('cpHueSlider');
+      const hueThumb = document.getElementById('cpHueThumb');
+      const previewSwatch = document.getElementById('cpPreviewSwatch');
+      const hexInput = document.getElementById('cpHexInput');
+      if (!overlay || !svBoard || !hueSlider) return;
+
+      let targetInput = null;
+      let hue = 160, sat = 0.75, val = 0.83;
+
+      const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+
+      function hsvToHex(h, s, v) {
+        const c = v * s;
+        const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+        const m = v - c;
+        let r = 0, g = 0, b = 0;
+        if (h < 60) { r = c; g = x; }
+        else if (h < 120) { r = x; g = c; }
+        else if (h < 180) { g = c; b = x; }
+        else if (h < 240) { g = x; b = c; }
+        else if (h < 300) { r = x; b = c; }
+        else { r = c; b = x; }
+        const toHex = (n) => Math.round((n + m) * 255).toString(16).padStart(2, '0');
+        return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+      }
+
+      function hexToHsv(hex) {
+        const clean = String(hex || '').replace('#', '').trim();
+        if (!/^[0-9a-fA-F]{6}$/.test(clean)) return { h: 160, s: 0.75, v: 0.83 };
+        const r = parseInt(clean.slice(0, 2), 16) / 255;
+        const g = parseInt(clean.slice(2, 4), 16) / 255;
+        const b = parseInt(clean.slice(4, 6), 16) / 255;
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        const d = max - min;
+        let h = 0;
+        if (d !== 0) {
+          if (max === r) h = 60 * (((g - b) / d) % 6);
+          else if (max === g) h = 60 * (((b - r) / d) + 2);
+          else h = 60 * (((r - g) / d) + 4);
+        }
+        if (h < 0) h += 360;
+        const s = max === 0 ? 0 : d / max;
+        return { h, s, v: max };
+      }
+
+      function updateUI(skipHexInput = false) {
+        const hex = hsvToHex(hue, sat, val);
+        svBoard.style.backgroundColor = `hsl(${Math.round(hue)}, 100%, 50%)`;
+        svThumb.style.left = `${sat * 100}%`;
+        svThumb.style.top = `${(1 - val) * 100}%`;
+        svThumb.style.backgroundColor = hex;
+        hueThumb.style.left = `${(hue / 360) * 100}%`;
+        previewSwatch.style.backgroundColor = hex;
+        if (!skipHexInput) hexInput.value = hex.toUpperCase();
+      }
+
+      function openPicker(inputEl) {
+        targetInput = inputEl;
+        const hsv = hexToHsv(inputEl.value);
+        hue = hsv.h; sat = hsv.s; val = hsv.v;
+        updateUI();
+        overlay.classList.remove('hidden');
+      }
+
+      function closePicker() {
+        overlay.classList.add('hidden');
+        targetInput = null;
+      }
+
+      function applyColor() {
+        const hex = hsvToHex(hue, sat, val);
+        if (targetInput) {
+          targetInput.value = hex;
+          targetInput.dispatchEvent(new Event('input', { bubbles: true }));
+          targetInput.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        closePicker();
+      }
+
+      function bindDrag(el, onMove) {
+        let dragging = false;
+        const handle = (clientX, clientY) => {
+          const rect = el.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          const x = clamp((clientX - rect.left) / rect.width, 0, 1);
+          const y = clamp((clientY - rect.top) / rect.height, 0, 1);
+          onMove(x, y);
+        };
+        el.addEventListener('pointerdown', (e) => {
+          dragging = true;
+          if (el.setPointerCapture) {
+            try { el.setPointerCapture(e.pointerId); } catch (_) {}
+          }
+          handle(e.clientX, e.clientY);
+        });
+        el.addEventListener('pointermove', (e) => {
+          if (!dragging) return;
+          handle(e.clientX, e.clientY);
+        });
+        el.addEventListener('pointerup', () => { dragging = false; });
+        el.addEventListener('pointercancel', () => { dragging = false; });
+      }
+
+      bindDrag(svBoard, (x, y) => {
+        sat = x;
+        val = 1 - y;
+        updateUI();
+      });
+
+      bindDrag(hueSlider, (x) => {
+        hue = x * 360;
+        updateUI();
+      });
+
+      hexInput.addEventListener('input', () => {
+        let raw = hexInput.value.trim();
+        if (raw && !raw.startsWith('#')) raw = '#' + raw;
+        if (/^#[0-9a-fA-F]{6}$/.test(raw)) {
+          const hsv = hexToHsv(raw);
+          hue = hsv.h; sat = hsv.s; val = hsv.v;
+          updateUI(true);
+        }
+      });
+
+      applyBtn.addEventListener('click', applyColor);
+      cancelBtn.addEventListener('click', closePicker);
+      closeTopBtn.addEventListener('click', closePicker);
+      backdrop.addEventListener('click', closePicker);
+
+      // 모든 색상 선택 input[type="color"] 클릭 시 기본 브라우저 팝업 대신 전용 컬러 피커 오픈
+      document.addEventListener('click', (e) => {
+        const input = e.target.closest('input[type="color"]');
+        if (!input) return;
+        e.preventDefault();
+        input.blur();
+        openPicker(input);
       });
     })();
   </script>
