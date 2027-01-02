@@ -52,9 +52,35 @@
     input[type="time"]::-webkit-calendar-picker-indicator,input[type="date"]::-webkit-calendar-picker-indicator{filter:invert(1);opacity:.75}
     input[type="color"]{-webkit-appearance:none;appearance:none;border:none;padding:0;background:transparent;cursor:pointer}
     input[type="color"]::-webkit-color-swatch-wrapper{padding:0}
-    input[type="color"]::-webkit-color-swatch{border:2px solid #fff;border-radius:9999px}
+    input[type="color"]::-webkit-color-swatch{border:none;border-radius:9999px}
     .line-clamp-2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.25;max-height:2.5em}
     .cal-cell-selected{background:rgba(56,189,248,.16)!important;box-shadow:inset 0 0 0 1px rgba(56,189,248,.55)}
+
+    /* 연핑크 라이트 테마 */
+    html.theme-softpink,
+    html.theme-softpink body,
+    html.theme-softpink #app,
+    html.theme-softpink .bg-amoled { background-color:#fff1f5 !important; color:#2b101d !important; }
+    html.theme-softpink .bg-surface { background-color:#ffffff !important; }
+    html.theme-softpink .bg-elevated { background-color:#ffe4ec !important; }
+    html.theme-softpink .border-borderline,
+    html.theme-softpink .border-borderline\/60,
+    html.theme-softpink .border-borderline\/70 { border-color:#f3cddb !important; }
+    html.theme-softpink .text-white { color:#2b101d !important; }
+    html.theme-softpink .text-zinc-200,
+    html.theme-softpink .text-zinc-300 { color:#4a1d32 !important; }
+    html.theme-softpink .text-zinc-400 { color:#7a445d !important; }
+    html.theme-softpink .text-zinc-500 { color:#9c657e !important; }
+    html.theme-softpink .text-income { color:#0284c7 !important; }
+    html.theme-softpink .text-expense { color:#e11d48 !important; }
+    html.theme-softpink .text-emerald-400 { color:#059669 !important; }
+    html.theme-softpink .bg-white { background-color:#db2777 !important; color:#ffffff !important; border-color:#db2777 !important; }
+    html.theme-softpink .bg-white.text-black { color:#ffffff !important; }
+    html.theme-softpink .hover\:bg-elevated:hover { background-color:#ffd6e4 !important; }
+    html.theme-softpink input[type="time"]::-webkit-calendar-picker-indicator,
+    html.theme-softpink input[type="date"]::-webkit-calendar-picker-indicator { filter:none; opacity:.65; }
+    html.theme-softpink #sheetBackdrop { background-color:rgba(43,16,29,.35) !important; }
+    html.theme-softpink .cal-cell-selected { background:rgba(219,39,119,.14)!important; box-shadow:inset 0 0 0 1px rgba(219,39,119,.5)!important; }
   </style>
 </head>
 <body class="bg-amoled text-white flex justify-center items-start min-h-screen">
@@ -319,21 +345,25 @@
     const STORAGE_KEY='allblack_planner_data_v1',TODAY=new Date(),DAY_LABELS=['일','월','화','수','목','금','토'],PRESET_COLORS=['#38bdf8','#818cf8','#34d399','#fbbf24','#fb7185','#e879f9','#2dd4bf'],PAYMENT_METHODS=['신용카드','체크카드','현금','계좌이체','간편결제'],CHART_COLORS=['#38bdf8','#818cf8','#34d399','#fbbf24','#fb7185','#a1a1aa','#60a5fa','#c084fc','#2dd4bf','#f472b6'];
     let donutChartInstance=null;
     const formatDate=dt=>`${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+    const formatWon=n=>Number(n||0).toLocaleString('ko-KR');
+    const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    const getDayOfWeek=dateStr=>{const[y,m,d]=dateStr.split('-').map(Number);return new Date(y,m-1,d).getDay()};
+    const getKoreanDateLabel=dateStr=>{const[y,m,d]=dateStr.split('-').map(Number);return`${y}년 ${m}월 ${d}일 (${DAY_LABELS[new Date(y,m-1,d).getDay()]})`};
     const SUMMARY_STYLE_KEY='allblack_planner_summary_style_v1';
     const SUMMARY_STYLE_OPTIONS=[{id:'minimal',name:'미니멀 바',desc:'배경 없이 깔끔한 한 줄 요약'},{id:'hidden',name:'숨기기 (끄기)',desc:'상단 요약 카드를 화면에서 숨김'}];
+    const THEME_KEY='allblack_planner_theme_v1';
+    const THEME_OPTIONS=[{id:'dark',name:'옵시디언 다크',desc:'기본 블랙 테마'},{id:'softpink',name:'연핑크 라이트',desc:'부드러운 연핑크 배경'}];
+    function applyTheme(id,skipRender=false){const v=THEME_OPTIONS.some(t=>t.id===id)?id:'dark';document.documentElement.classList.toggle('theme-softpink',v==='softpink');const meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.setAttribute('content',v==='softpink'?'#fff1f5':'#09090b');try{localStorage.setItem(THEME_KEY,v)}catch(e){}if(!skipRender&&state.activeTab==='stats')renderStatsView()}
     const RECENT_COLORS_KEY='allblack_planner_recent_colors_v1';
     function getRecentColors(){try{const raw=localStorage.getItem(RECENT_COLORS_KEY),arr=raw?JSON.parse(raw):[];return Array.isArray(arr)?arr.filter(c=>typeof c==='string'&&/^#[0-9a-fA-F]{6}$/.test(c)):[]}catch(e){return[]}}
     function saveRecentColor(color){if(!color)return;const c=String(color).toLowerCase();if(!/^#[0-9a-fA-F]{6}$/.test(c))return;const list=[c,...getRecentColors().filter(x=>x.toLowerCase()!==c)].slice(0,6);try{localStorage.setItem(RECENT_COLORS_KEY,JSON.stringify(list))}catch(e){}}
     function applySummaryStyle(id){const v=SUMMARY_STYLE_OPTIONS.some(s=>s.id===id)?id:'minimal',bar=document.getElementById('summaryCardBar');if(!bar)return;if(v==='hidden'){bar.className='hidden'}else{bar.className='mt-3 grid grid-cols-3 gap-2 px-1 py-1.5 border-t border-borderline transition-all';bar.querySelectorAll('.summary-item').forEach(el=>el.className='summary-item flex flex-col items-center')}try{localStorage.setItem(SUMMARY_STYLE_KEY,v)}catch(e){}}
-    function openSettingsSheet(){const cur=(()=>{try{const s=localStorage.getItem(SUMMARY_STYLE_KEY);return SUMMARY_STYLE_OPTIONS.some(x=>x.id===s)?s:'minimal'}catch(e){return'minimal'}})();sheetContent.innerHTML=`<div class="flex items-center justify-between mb-4"><h2 class="text-base font-bold text-white">설정</h2><button onclick="closeSheet()" class="p-1.5 rounded-full bg-elevated text-zinc-400 hover:text-white"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button></div><div class="text-xs font-semibold text-zinc-400 mb-2">상단 요약 카드 디자인</div><div class="space-y-2 mb-5">${SUMMARY_STYLE_OPTIONS.map(s=>{const a=cur===s.id;return`<button type="button" data-pick-summary="${s.id}" class="w-full flex items-center justify-between p-3.5 rounded-2xl border transition ${a?'bg-elevated border-white':'bg-surface border-borderline hover:border-slate-500'}"><div class="text-left"><div class="text-sm font-bold text-white">${s.name}</div><div class="text-[11px] text-zinc-400 mt-0.5">${s.desc}</div></div><span class="text-[11px] font-semibold ${a?'text-white':'text-zinc-500'}">${a?'선택됨':'선택'}</span></button>`}).join('')}</div><div class="text-xs font-semibold text-zinc-400 mb-2">데이터 백업 / 복원</div><div class="grid grid-cols-2 gap-2"><button type="button" id="exportDataBtn" class="py-3 px-3 rounded-2xl bg-elevated border border-borderline hover:border-slate-500 text-xs font-bold text-white active:scale-[0.98] transition">데이터 내보내기</button><button type="button" id="importDataBtn" class="py-3 px-3 rounded-2xl bg-surface border border-borderline hover:border-slate-500 text-xs font-bold text-zinc-200 active:scale-[0.98] transition">데이터 가져오기</button><input id="importDataFileInput" type="file" accept=".json,application/json" class="hidden"/></div><p class="text-[10px] text-zinc-500 mt-2">일정·가계부·목표·설정을 JSON 파일로 저장하거나 복원할 수 있습니다.</p>`;showSheet();sheetContent.querySelectorAll('[data-pick-summary]').forEach(btn=>btn.addEventListener('click',()=>{applySummaryStyle(btn.dataset.pickSummary);openSettingsSheet();showToast('상단 카드 디자인이 적용되었습니다.')}));document.getElementById('exportDataBtn').addEventListener('click',exportAllData);const ii=document.getElementById('importDataFileInput');document.getElementById('importDataBtn').addEventListener('click',()=>ii.click());ii.addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(f)importAllData(f);e.target.value=''})}
+    function openSettingsSheet(){const cur=(()=>{try{const s=localStorage.getItem(SUMMARY_STYLE_KEY);return SUMMARY_STYLE_OPTIONS.some(x=>x.id===s)?s:'minimal'}catch(e){return'minimal'}})();const curTheme=(()=>{try{const t=localStorage.getItem(THEME_KEY);return THEME_OPTIONS.some(x=>x.id===t)?t:'dark'}catch(e){return'dark'}})();sheetContent.innerHTML=`<div class="flex items-center justify-between mb-4"><h2 class="text-base font-bold text-white">설정</h2><button onclick="closeSheet()" class="p-1.5 rounded-full bg-elevated text-zinc-400 hover:text-white"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button></div><div class="text-xs font-semibold text-zinc-400 mb-2">앱 테마</div><div class="grid grid-cols-2 gap-2 mb-5">${THEME_OPTIONS.map(t=>{const a=curTheme===t.id;return`<button type="button" data-pick-theme="${t.id}" class="flex flex-col items-start p-3 rounded-2xl border transition ${a?'bg-elevated border-white':'bg-surface border-borderline hover:border-slate-500'}"><span class="text-xs font-bold text-white">${t.name}</span><span class="text-[10px] text-zinc-400 mt-0.5">${t.desc}</span></button>`}).join('')}</div><div class="text-xs font-semibold text-zinc-400 mb-2">상단 요약 카드 디자인</div><div class="space-y-2 mb-5">${SUMMARY_STYLE_OPTIONS.map(s=>{const a=cur===s.id;return`<button type="button" data-pick-summary="${s.id}" class="w-full flex items-center justify-between p-3.5 rounded-2xl border transition ${a?'bg-elevated border-white':'bg-surface border-borderline hover:border-slate-500'}"><div class="text-left"><div class="text-sm font-bold text-white">${s.name}</div><div class="text-[11px] text-zinc-400 mt-0.5">${s.desc}</div></div><span class="text-[11px] font-semibold ${a?'text-white':'text-zinc-500'}">${a?'선택됨':'선택'}</span></button>`}).join('')}</div><div class="text-xs font-semibold text-zinc-400 mb-2">데이터 백업 / 복원</div><div class="grid grid-cols-2 gap-2"><button type="button" id="exportDataBtn" class="py-3 px-3 rounded-2xl bg-elevated border border-borderline hover:border-slate-500 text-xs font-bold text-white active:scale-[0.98] transition">데이터 내보내기</button><button type="button" id="importDataBtn" class="py-3 px-3 rounded-2xl bg-surface border border-borderline hover:border-slate-500 text-xs font-bold text-zinc-200 active:scale-[0.98] transition">데이터 가져오기</button><input id="importDataFileInput" type="file" accept=".json,application/json" class="hidden"/></div><p class="text-[10px] text-zinc-500 mt-2">일정·가계부·목표·설정을 JSON 파일로 저장하거나 복원할 수 있습니다.</p>`;showSheet();sheetContent.querySelectorAll('[data-pick-theme]').forEach(btn=>btn.addEventListener('click',()=>{applyTheme(btn.dataset.pickTheme);openSettingsSheet();showToast('테마가 적용되었습니다.')}));sheetContent.querySelectorAll('[data-pick-summary]').forEach(btn=>btn.addEventListener('click',()=>{applySummaryStyle(btn.dataset.pickSummary);openSettingsSheet();showToast('상단 카드 디자인이 적용되었습니다.')}));document.getElementById('exportDataBtn').addEventListener('click',exportAllData);const ii=document.getElementById('importDataFileInput');document.getElementById('importDataBtn').addEventListener('click',()=>ii.click());ii.addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(f)importAllData(f);e.target.value=''})}
     function exportAllData(){try{const p={version:1,exportedAt:new Date().toISOString(),summaryStyle:localStorage.getItem(SUMMARY_STYLE_KEY)||'minimal',data:state.data},blob=new Blob([JSON.stringify(p,null,2)],{type:'application/json;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`allblack_planner_backup_${formatDate(new Date())}.json`;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);showToast('백업 파일(.json)이 저장되었습니다.')}catch(err){console.error('내보내기 실패:',err);showToast('데이터 내보내기에 실패했습니다.')}}
     function importAllData(file){const r=new FileReader();r.onload=()=>{try{const p=JSON.parse(String(r.result||'{}')),d=p&&p.data?p.data:p;if(!d||!d.events||!d.budgets||!d.categories){showToast('올바른 백업 파일이 아닙니다.');return}if(!d.goals)d.goals=[];if(!d.goalChecks)d.goalChecks={};if(!d.goalCategories)d.goalCategories=[];state.data=d;saveData();if(p.summaryStyle)applySummaryStyle(p.summaryStyle);refreshVisible();if(state.activeTab==='goals')renderGoalsTab();if(state.activeTab==='categories')renderCategoryManager(document.getElementById('categoryTabMount'));closeSheet();showToast('데이터가 성공적으로 복원되었습니다.')}catch(err){console.error('가져오기 실패:',err);showToast('파일을 읽는 중 오류가 발생했습니다.')}};r.readAsText(file,'utf-8')}
     document.getElementById('openSettingsBtn').addEventListener('click',openSettingsSheet);
     try{applySummaryStyle(localStorage.getItem(SUMMARY_STYLE_KEY)||'minimal')}catch(e){applySummaryStyle('minimal')}
-    const formatWon=n=>Number(n||0).toLocaleString('ko-KR');
-    const escapeHtml=s=>String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
-    const getKoreanDateLabel=ds=>{const[y,m,d]=ds.split('-').map(Number);return`${m}월 ${d}일 (${DAY_LABELS[new Date(y,m-1,d).getDay()]})`};
-    const getDayOfWeek=ds=>{const[y,m,d]=ds.split('-').map(Number);return new Date(y,m-1,d).getDay()};
+    try{applyTheme(localStorage.getItem(THEME_KEY)||'dark',true)}catch(e){applyTheme('dark',true)}
 
     // =========================================================================
     // 2. 데이터 로드 / 저장 / 상태 초기화
@@ -1409,18 +1439,19 @@
       afterDraw(chart, args, opts) {
         const { ctx, chartArea } = chart;
         if (!chartArea) return;
+        const isSoftPink = document.documentElement.classList.contains('theme-softpink');
         const cx = (chartArea.left + chartArea.right) / 2;
         const cy = (chartArea.top + chartArea.bottom) / 2;
         ctx.save();
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         if (opts && opts.subText) {
-          ctx.fillStyle = '#a1a1aa';
+          ctx.fillStyle = isSoftPink ? '#7a445d' : '#a1a1aa';
           ctx.font = '500 11px Pretendard, sans-serif';
           ctx.fillText(opts.subText, cx, cy - 10);
         }
         if (opts && opts.mainText) {
-          ctx.fillStyle = '#f4f4f5';
+          ctx.fillStyle = isSoftPink ? '#2b101d' : '#f4f4f5';
           ctx.font = '700 15px Pretendard, sans-serif';
           ctx.fillText(opts.mainText, cx, cy + 10);
         }
@@ -1694,12 +1725,13 @@
       }
 
       const isExp = state.statsChartType === 'expense';
+      const isSoftPink = document.documentElement.classList.contains('theme-softpink');
       const hasData = sortedEntries.length > 0 && chartTotal > 0;
       const labels = hasData ? sortedEntries.map(e => e[0]) : ['데이터 없음'];
       const values = hasData ? sortedEntries.map(e => e[1]) : [1];
       const colors = hasData
         ? sortedEntries.map((_, i) => CHART_COLORS[i % CHART_COLORS.length])
-        : ['#27272e'];
+        : [isSoftPink ? '#fce7f3' : '#27272e'];
 
       donutChartInstance = new Chart(canvas.getContext('2d'), {
         type: 'doughnut',
@@ -1708,7 +1740,7 @@
           datasets: [{
             data: values,
             backgroundColor: colors,
-            borderWidth: 2,
+            borderWidth: isSoftPink ? 0 : 2,
             borderColor: '#111114',
             hoverOffset: 6
           }]
@@ -2036,7 +2068,7 @@
             <input id="evStartTime" type="time" value="${existing ? existing.startTime || '09:00' : '09:00'}" class="bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white" />
             <input id="evEndTime" type="time" value="${existing ? existing.endTime || '10:00' : '10:00'}" class="bg-amoled border border-borderline rounded-xl px-3 py-2 text-xs text-white" />
           </div>
-          <div class="space-y-2.5 bg-amoled/60 border border-borderline rounded-2xl p-3">
+          <div class="space-y-2.5 bg-amoled border border-borderline rounded-2xl p-3">
             <div class="flex items-center justify-between">
               <label class="text-[11px] font-semibold text-zinc-400">색상</label>
               <div class="flex items-center gap-1.5 bg-elevated border border-borderline rounded-full px-2 py-0.5">
@@ -2045,7 +2077,7 @@
               </div>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-              ${PRESET_COLORS.map(c => `<button type="button" data-evcolor="${c}" class="w-7 h-7 rounded-full transition ring-offset-2 ring-offset-amoled ${c.toLowerCase() === selectedColor.toLowerCase() ? 'ring-2 ring-white scale-105' : 'ring-0 opacity-85 hover:opacity-100'}" style="background:${c}"></button>`).join('')}
+              ${PRESET_COLORS.map(c => `<button type="button" data-evcolor="${c}" class="w-7 h-7 rounded-full transition ${c.toLowerCase() === selectedColor.toLowerCase() ? 'scale-110 opacity-100' : 'opacity-70 hover:opacity-100'}" style="background:${c}"></button>`).join('')}
               <label class="relative w-7 h-7 rounded-full p-[2px] cursor-pointer shrink-0 flex items-center justify-center hover:scale-105 transition" style="background:conic-gradient(from 0deg,#fb7185,#fbbf24,#34d399,#38bdf8,#818cf8,#e879f9,#fb7185)" title="사용자 지정 색상">
                 <span class="w-full h-full rounded-full bg-amoled flex items-center justify-center text-white">
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></svg>
@@ -2057,7 +2089,7 @@
             ${recentColors.length > 0 ? `
               <div class="pt-2 border-t border-borderline/70 flex items-center gap-2 flex-wrap">
                 <span class="text-[10px] text-zinc-500 mr-0.5">최근</span>
-                ${recentColors.map(c => `<button type="button" data-evcolor="${c}" class="w-5 h-5 rounded-full transition ring-offset-2 ring-offset-amoled ${c.toLowerCase() === selectedColor.toLowerCase() ? 'ring-2 ring-white scale-110' : 'ring-1 ring-borderline opacity-85 hover:opacity-100'}" style="background:${c}"></button>`).join('')}
+                ${recentColors.map(c => `<button type="button" data-evcolor="${c}" class="w-5 h-5 rounded-full transition ${c.toLowerCase() === selectedColor.toLowerCase() ? 'scale-110 opacity-100' : 'opacity-70 hover:opacity-100'}" style="background:${c}"></button>`).join('')}
               </div>
             ` : ''}
           </div>
@@ -2085,10 +2117,9 @@
         if (evCustomColor && /^#[0-9a-fA-F]{6}$/.test(color)) evCustomColor.value = color;
         sheetContent.querySelectorAll('[data-evcolor]').forEach(b => {
           const isMatch = b.dataset.evcolor.toLowerCase() === lower;
-          b.classList.toggle('ring-2', isMatch);
-          b.classList.toggle('ring-white', isMatch);
-          b.classList.toggle('scale-105', isMatch);
-          b.classList.toggle('opacity-85', !isMatch);
+          b.classList.toggle('scale-110', isMatch);
+          b.classList.toggle('opacity-100', isMatch);
+          b.classList.toggle('opacity-70', !isMatch);
         });
       };
 
@@ -2319,7 +2350,7 @@
               ${DAY_LABELS.map((lbl, idx) => `<button type="button" data-gd="${idx}" class="flex-1 py-2 rounded-lg text-xs font-bold border transition ${selectedDays.includes(idx) ? 'bg-white text-black border-white' : 'bg-amoled text-zinc-400 border-borderline'}">${lbl}</button>`).join('')}
             </div>
           </div>
-          <div class="space-y-2.5 bg-amoled/60 border border-borderline rounded-2xl p-3">
+          <div class="space-y-2.5 bg-amoled border border-borderline rounded-2xl p-3">
             <div class="flex items-center justify-between">
               <label class="text-[11px] font-semibold text-zinc-400">색상</label>
               <div class="flex items-center gap-1.5 bg-elevated border border-borderline rounded-full px-2 py-0.5">
@@ -2328,7 +2359,7 @@
               </div>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
-              ${PRESET_COLORS.map(c => `<button type="button" data-goalcolor="${c}" class="w-7 h-7 rounded-full transition ring-offset-2 ring-offset-amoled ${c.toLowerCase() === selectedColor.toLowerCase() ? 'ring-2 ring-white scale-105' : 'ring-0 opacity-85 hover:opacity-100'}" style="background:${c}"></button>`).join('')}
+              ${PRESET_COLORS.map(c => `<button type="button" data-goalcolor="${c}" class="w-7 h-7 rounded-full transition ${c.toLowerCase() === selectedColor.toLowerCase() ? 'scale-110 opacity-100' : 'opacity-70 hover:opacity-100'}" style="background:${c}"></button>`).join('')}
               <label class="relative w-7 h-7 rounded-full p-[2px] cursor-pointer shrink-0 flex items-center justify-center hover:scale-105 transition" style="background:conic-gradient(from 0deg,#fb7185,#fbbf24,#34d399,#38bdf8,#818cf8,#e879f9,#fb7185)" title="사용자 지정 색상">
                 <span class="w-full h-full rounded-full bg-amoled flex items-center justify-center text-white">
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/></svg>
@@ -2340,7 +2371,7 @@
             ${recentColors.length > 0 ? `
               <div class="pt-2 border-t border-borderline/70 flex items-center gap-2 flex-wrap">
                 <span class="text-[10px] text-zinc-500 mr-0.5">최근</span>
-                ${recentColors.map(c => `<button type="button" data-goalcolor="${c}" class="w-5 h-5 rounded-full transition ring-offset-2 ring-offset-amoled ${c.toLowerCase() === selectedColor.toLowerCase() ? 'ring-2 ring-white scale-110' : 'ring-1 ring-borderline opacity-85 hover:opacity-100'}" style="background:${c}"></button>`).join('')}
+                ${recentColors.map(c => `<button type="button" data-goalcolor="${c}" class="w-5 h-5 rounded-full transition ${c.toLowerCase() === selectedColor.toLowerCase() ? 'scale-110 opacity-100' : 'opacity-70 hover:opacity-100'}" style="background:${c}"></button>`).join('')}
               </div>
             ` : ''}
           </div>
@@ -2361,10 +2392,9 @@
         if (goalCustomColor && /^#[0-9a-fA-F]{6}$/.test(color)) goalCustomColor.value = color;
         sheetContent.querySelectorAll('[data-goalcolor]').forEach(b => {
           const isMatch = b.dataset.goalcolor.toLowerCase() === lower;
-          b.classList.toggle('ring-2', isMatch);
-          b.classList.toggle('ring-white', isMatch);
-          b.classList.toggle('scale-105', isMatch);
-          b.classList.toggle('opacity-85', !isMatch);
+          b.classList.toggle('scale-110', isMatch);
+          b.classList.toggle('opacity-100', isMatch);
+          b.classList.toggle('opacity-70', !isMatch);
         });
       };
 
