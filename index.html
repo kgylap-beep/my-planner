@@ -83,6 +83,9 @@
     html.theme-softpink input[type="date"]::-webkit-calendar-picker-indicator { filter:none; opacity:.65; }
     html.theme-softpink #sheetBackdrop { background-color:rgba(43,16,29,.35) !important; }
     html.theme-softpink .cal-cell-selected { background:rgba(219,39,119,.14)!important; box-shadow:inset 0 0 0 1px rgba(219,39,119,.5)!important; }
+    html.theme-softpink #goalStatsCard .goal-bar-track { background-color:#fce7f3 !important; }
+    html.theme-softpink #goalStatsOverallBar { background-color:#db2777 !important; }
+    html.theme-softpink #goalStatsOverallPct { color:#db2777 !important; }
   </style>
 </head>
 <body class="bg-amoled text-white flex justify-center items-start min-h-screen">
@@ -185,10 +188,13 @@
               </button>
             </div>
           </div>
-          <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
-            <div id="goalStatsOverallBar" class="h-full bg-emerald-400 transition-all" style="width:0%"></div>
+          <div class="goal-bar-track w-full h-3 bg-slate-800 rounded-full overflow-hidden">
+            <div id="goalStatsOverallBar" class="h-full bg-emerald-400 rounded-full transition-all" style="width:0%"></div>
           </div>
-          <div id="goalStatsOverallDesc" class="text-[11px] text-zinc-400">완료 0회 / 예정 0회 · 목표별 시작일 기준 집계</div>
+          <div class="flex items-center justify-between gap-2 text-[11px]">
+            <span id="goalStatsOverallDesc" class="text-zinc-400 shrink-0">완료 0회 / 예정 0회</span>
+            <span id="goalStatsCheerMsg" class="text-zinc-300 font-medium text-right truncate"></span>
+          </div>
           <div id="goalStatsList" class="hidden space-y-2 pt-2 border-t border-borderline"></div>
         </div>
 
@@ -340,6 +346,36 @@
     <!-- 토스트 메시지 -->
     <div class="fixed top-20 left-0 right-0 flex justify-center z-[60] pointer-events-none">
       <div id="toast" class="hidden bg-surface border border-borderline text-white text-xs font-medium px-4 py-2 rounded-full shadow-xl whitespace-nowrap"></div>
+    </div>
+
+    <!-- 커스텀 미니 달력 팝업 모달 (앱 테마 연동) -->
+    <div id="miniCalOverlay" class="hidden fixed inset-0 z-[70] flex items-center justify-center p-4">
+      <div id="miniCalBackdrop" class="fixed inset-0 bg-black/60 backdrop-enter"></div>
+      <div class="relative w-full max-w-[310px] bg-surface border border-borderline rounded-3xl p-4 shadow-2xl z-10 space-y-3">
+        <div class="flex items-center justify-between">
+          <button type="button" id="miniCalPrevBtn" class="p-1.5 rounded-full bg-elevated border border-borderline text-zinc-300 hover:text-white active:scale-95 transition" aria-label="이전 달">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+          </button>
+          <span id="miniCalTitle" class="text-sm font-bold text-white"></span>
+          <button type="button" id="miniCalNextBtn" class="p-1.5 rounded-full bg-elevated border border-borderline text-zinc-300 hover:text-white active:scale-95 transition" aria-label="다음 달">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+          </button>
+        </div>
+        <div class="grid grid-cols-7 text-center text-[10px] font-semibold pb-1 border-b border-borderline">
+          <div class="text-red-400">일</div>
+          <div class="text-zinc-400">월</div>
+          <div class="text-zinc-400">화</div>
+          <div class="text-zinc-400">수</div>
+          <div class="text-zinc-400">목</div>
+          <div class="text-zinc-400">금</div>
+          <div class="text-blue-400">토</div>
+        </div>
+        <div id="miniCalGrid" class="grid grid-cols-7 gap-1 text-center"></div>
+        <div class="flex items-center justify-between pt-2 border-t border-borderline">
+          <button type="button" id="miniCalTodayBtn" class="px-3 py-1.5 rounded-xl bg-elevated border border-borderline text-xs font-semibold text-white hover:border-slate-500 active:scale-95 transition">오늘</button>
+          <button type="button" id="miniCalCloseBtn" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-zinc-400 hover:text-white transition">닫기</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -1751,14 +1787,82 @@
       const pctEl = document.getElementById('goalStatsOverallPct');
       const barEl = document.getElementById('goalStatsOverallBar');
       const descEl = document.getElementById('goalStatsOverallDesc');
+      const cheerEl = document.getElementById('goalStatsCheerMsg');
       const listEl = document.getElementById('goalStatsList');
       if (!pctEl || !barEl || !descEl || !listEl) return;
+
+      const getCheerMessage = (pct, scheduledCount) => {
+        // 날짜 기반 시드로 매일 다른 자아의 멘트가 고정 랜덤 선택됨
+        const today = new Date();
+        const daySeed = today.getFullYear() * 10000 + (today.getMonth() + 1) * 100 + today.getDate();
+        const pick = (arr) => arr[daySeed % arr.length];
+
+        if (scheduledCount <= 0) {
+          return pick([
+            '😊 등록된 목표를 시작해 볼까요?',
+            '🔥 오늘의 첫 목표, 가볍게 추가해 보자!',
+            '🌿 작은 습관 하나면 충분해요.',
+            '🎉 자, 작전 시작! 목표부터 세워볼까?',
+            '😏 비어 있는 목표판, 나만의 색으로 채워봐요.',
+            '👵 아따 이놈아, 목표도 안 적고 뭐 허냐! 얼른 적어!'
+          ]);
+        }
+        if (pct === 0) {
+          return pick([
+            '😊 시작이 반이에요! 오늘 하나만 해볼까요?',
+            '😏 0%는 출발선일 뿐! 하나만 체크해 보자.',
+            '🔥 일단 하나만 해! 그럼 기분이 달라져.',
+            '🌿 괜찮아요, 지금 시작해도 전혀 늦지 않았어요.',
+            '🎉 딱 하나만! 내가 지켜보고 있다~',
+            '👵 에잉 쯧, 손가락 놔두고 뭐 허냐! 얼른 하나만 해!'
+          ]);
+        }
+        if (pct < 50) {
+          return pick([
+            '😊 좋은 출발이에요! 조금씩 꾸준히 가봐요',
+            '😏 오호, 시작했네? 이대로 하나만 더 가보자!',
+            '🔥 워밍업 완료! 이제 리듬 타면 돼요',
+            '🌿 느려도 괜찮아요, 멈추지 않은 게 멋져요',
+            '🎉 좋아좋아~ 50% 고지가 눈앞이야!',
+            '👵 그거 하고 끝내게? 어여 엉덩이 붙이고 더 해!'
+          ]);
+        }
+        if (pct < 80) {
+          return pick([
+            '😊 절반 이상 달성! 정말 잘하고 있어요',
+            '😏 이야~ 절반 넘겼네? 제법인데!',
+            '🔥 기세 완전 좋다! 이 페이스 그대로 밀어붙여!',
+            '🌿 차근차근 쌓아온 오늘이 빛나고 있어요',
+            '🎉 응원단장 기립박수! 조금만 더 달려보자!',
+            '👵 오구, 그새 절반은 했네? 잔소리 안 할 테니 마저 해!'
+          ]);
+        }
+        if (pct < 100) {
+          return pick([
+            '😊 완벽까지 얼마 안 남았어요! 화이팅',
+            '😏 거의 다 왔잖아? 마지막까지 방심 금지!',
+            '🔥 결승선 바로 앞! 스퍼트 올려보자!',
+            '🌿 여기까지 온 스스로를 먼저 칭찬해 주세요',
+            '🎉 100% 직전! 오늘 진짜 레전드 찍겠는데?',
+            '👵 아따 코앞이구먼! 거기서 뻗지 말고 끝까지 쳐내!'
+          ]);
+        }
+        return pick([
+          '😊 완벽해요! 모든 목표를 달성했어요',
+          '😏 100%라니... 인정할 수밖에 없네, 멋져!',
+          '🎉 올클리어! 오늘의 주인공은 바로 너야!',
+          '🌿 스스로와의 약속을 지킨 멋진 하루였어요',
+          '🔥 완벽 그 자체! 푹 쉬어도 될 자격 충분해!',
+          '👵 아이구 기특한 놈! 다 했으면 밥이나 챙겨 먹어!'
+        ]);
+      };
 
       const goals = state.data.goals || [];
       if (goals.length === 0 || !start || !end || start > end) {
         pctEl.textContent = '0%';
         barEl.style.width = '0%';
-        descEl.textContent = '완료 0회 / 예정 0회 · 목표별 시작일 기준 집계';
+        descEl.textContent = '완료 0회 / 예정 0회';
+        if (cheerEl) cheerEl.textContent = getCheerMessage(0, 0);
         listEl.innerHTML = `<div class="text-xs text-zinc-500 py-2 text-center">등록된 목표가 없습니다.</div>`;
         return;
       }
@@ -1794,7 +1898,8 @@
       const overallPct = totalScheduled > 0 ? Math.round((totalDone / totalScheduled) * 100) : 0;
       pctEl.textContent = `${overallPct}%`;
       barEl.style.width = `${overallPct}%`;
-      descEl.textContent = `완료 ${totalDone}회 / 예정 ${totalScheduled}회 · 목표별 시작일 기준 집계`;
+      descEl.textContent = `완료 ${totalDone}회 / 예정 ${totalScheduled}회`;
+      if (cheerEl) cheerEl.textContent = getCheerMessage(overallPct, totalScheduled);
 
       // 조회 기간 종료일보다 나중에 시작한 목표나 예정 횟수가 0회인 목표는 상세 내역에서 제외
       const activeEntries = Object.values(goalMap).filter(({ goal, scheduled }) => {
@@ -1824,8 +1929,8 @@
               </span>
               <span class="text-zinc-400 tabular-nums shrink-0">${done}/${scheduled} (${pct}%)</span>
             </div>
-            <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-              <div class="h-full transition-all" style="width:${pct}%; background-color:${gColor}"></div>
+            <div class="goal-bar-track w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+              <div class="h-full rounded-full transition-all" style="width:${pct}%; background-color:${gColor}"></div>
             </div>
           </div>
         `;
@@ -2713,6 +2818,117 @@
 
     // 초기화
     switchTab('calendar');
+
+    // =========================================================================
+    // 11. 전용 커스텀 미니 달력 팝업 (기존 기능 변경 없이 input[type="date"] 연동)
+    // =========================================================================
+    (function initCustomMiniCalendar() {
+      const overlay = document.getElementById('miniCalOverlay');
+      const backdrop = document.getElementById('miniCalBackdrop');
+      const titleEl = document.getElementById('miniCalTitle');
+      const gridEl = document.getElementById('miniCalGrid');
+      const prevBtn = document.getElementById('miniCalPrevBtn');
+      const nextBtn = document.getElementById('miniCalNextBtn');
+      const todayBtn = document.getElementById('miniCalTodayBtn');
+      const closeBtn = document.getElementById('miniCalCloseBtn');
+      if (!overlay || !gridEl) return;
+
+      let targetInput = null;
+      let viewYear = TODAY.getFullYear();
+      let viewMonth = TODAY.getMonth();
+
+      function renderMiniCal() {
+        titleEl.textContent = `${viewYear}년 ${viewMonth + 1}월`;
+        const firstDow = new Date(viewYear, viewMonth, 1).getDay();
+        const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+        const todayStr = formatDate(TODAY);
+        const selectedVal = targetInput ? targetInput.value : '';
+
+        let html = '';
+        for (let i = 0; i < firstDow; i++) {
+          html += '<div></div>';
+        }
+        for (let d = 1; d <= daysInMonth; d++) {
+          const dt = new Date(viewYear, viewMonth, d);
+          const ds = formatDate(dt);
+          const dow = dt.getDay();
+          const isSelected = ds === selectedVal;
+          const isToday = ds === todayStr;
+          const textColor = isSelected
+            ? 'bg-white text-black font-bold'
+            : isToday
+              ? 'bg-elevated text-white font-bold border border-white/50'
+              : dow === 0
+                ? 'text-red-400 hover:bg-elevated'
+                : dow === 6
+                  ? 'text-blue-400 hover:bg-elevated'
+                  : 'text-zinc-200 hover:bg-elevated';
+
+          html += `<button type="button" data-mini-date="${ds}" class="h-8 w-full rounded-xl text-xs transition active:scale-95 ${textColor}">${d}</button>`;
+        }
+        gridEl.innerHTML = html;
+
+        gridEl.querySelectorAll('[data-mini-date]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            if (targetInput) {
+              targetInput.value = btn.dataset.miniDate;
+              targetInput.dispatchEvent(new Event('input', { bubbles: true }));
+              targetInput.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            closeMiniCal();
+          });
+        });
+      }
+
+      function openMiniCal(inputEl) {
+        targetInput = inputEl;
+        if (inputEl.value && /^\d{4}-\d{2}-\d{2}$/.test(inputEl.value)) {
+          const [y, m] = inputEl.value.split('-').map(Number);
+          viewYear = y;
+          viewMonth = m - 1;
+        } else {
+          viewYear = TODAY.getFullYear();
+          viewMonth = TODAY.getMonth();
+        }
+        renderMiniCal();
+        overlay.classList.remove('hidden');
+      }
+
+      function closeMiniCal() {
+        overlay.classList.add('hidden');
+        targetInput = null;
+      }
+
+      prevBtn.addEventListener('click', () => {
+        viewMonth--;
+        if (viewMonth < 0) { viewMonth = 11; viewYear--; }
+        renderMiniCal();
+      });
+      nextBtn.addEventListener('click', () => {
+        viewMonth++;
+        if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+        renderMiniCal();
+      });
+      todayBtn.addEventListener('click', () => {
+        if (targetInput) {
+          targetInput.value = formatDate(TODAY);
+          targetInput.dispatchEvent(new Event('input', { bubbles: true }));
+          targetInput.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        closeMiniCal();
+      });
+      closeBtn.addEventListener('click', closeMiniCal);
+      backdrop.addEventListener('click', closeMiniCal);
+
+      // 모든 날짜 입력 칸 클릭 시 기본 브라우저 달력 대신 커스텀 미니 달력 오픈
+      document.addEventListener('click', (e) => {
+        const input = e.target.closest('input[type="date"]');
+        if (!input) return;
+        e.preventDefault();
+        input.blur();
+        openMiniCal(input);
+      });
+    })();
   </script>
 </body>
 </html>
